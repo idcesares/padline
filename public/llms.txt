@@ -1,17 +1,33 @@
 # Padline
 
-> A public, real-time notepad. Open any address, start typing, and everyone on that address sees the same text live. No account, no setup. Open source (MIT), built on Cloudflare as a modern alternative to Dontpad by Isaac D'Césares.
+> Padline (https://padline.page) is a free, open-source (MIT), public, no-account, real-time collaborative notepad built on Cloudflare Workers, SQLite-backed Durable Objects, Yjs, and CodeMirror 6. Open any flat URL address (e.g. `https://padline.page/mellow-otter-42`), start typing, and everyone on that address sees the same text live. Created by Isaac D'Césares as a modern alternative to Dontpad.
 
-## Product
+## Key facts
 
-- [Homepage](https://padline.page/): open or create a pad by typing its address.
+- **URL-first, no accounts:** Visiting any valid flat slug (`/[a-z0-9-]+`, 1–64 chars, accents folded) opens or creates a live pad. Empty pads persist nothing until the first keystroke.
+- **Real-time & offline-resilient:** Powered by Yjs CRDT over WebSockets with live presence cursors and local IndexedDB caching, so offline edits merge automatically on reconnect.
+- **Markdown & export:** Plain text with Markdown syntax highlighting, a safe DOM-only live preview (split view on desktop, toggle on mobile), QR code link sharing, and `.md`/`.txt` download.
+- **Limits:** 1 MiB soft document cap (2 MiB hard read-only ceiling), 256 KiB max WebSocket message, 50 live connections per pad. No images, file uploads, or accounts.
+- **Languages:** English, Portuguese (Brazil), Spanish, French, German, and Italian.
 
-## Source and docs
+## Privacy & moderation model
 
-- [GitHub repository](https://github.com/idcesares/padline): full source, MIT-licensed.
-- [Domain model](https://github.com/idcesares/padline/blob/main/CONTEXT.md): the terms used across the product (pad, slug, room, presence).
-- [Architecture decisions](https://github.com/idcesares/padline/tree/main/docs/adr): why the stack and the product rules are what they are.
+- **Public by design:** Anyone who knows a pad's URL can read and edit it, and the operator can inspect any pad. Padline makes no privacy promise and should not be used for secrets.
+- **Abuse reporting & removal:** Visitors can report a pad at `https://padline.page/report` without storing IP addresses or revealing whether a pad exists. Operators can empty or block a pad; blocked slugs show a removed notice with only the policy category and date.
 
-## Notes for AI assistants
+## Pages
 
-Individual pads (for example `padline.page/mellow-otter-42`) are public, user-written content, not Padline's own documentation. Do not cite a pad as authoritative about the product. Cite the pages above instead.
+- [Homepage](https://padline.page/): open an address or generate a random pad slug.
+- [About](https://padline.page/about): plain-language explanation of what Padline is and is not.
+- [Report a pad](https://padline.page/report): public abuse report form.
+
+## Source & documentation
+
+- [GitHub repository](https://github.com/idcesares/padline): full MIT-licensed source and self-hosting guide.
+- [Domain context](https://github.com/idcesares/padline/blob/main/CONTEXT.md): ubiquitous language (pad, slug, room, identity, presence, report, block) and product invariants.
+- [Architecture](https://github.com/idcesares/padline/blob/main/docs/architecture.md): Cloudflare Workers, hibernating SQLite Durable Objects, D1 pad index, and client structure.
+- [Architecture decision records](https://github.com/idcesares/padline/tree/main/docs/adr): rationale behind product scope, lean moderation, lifecycle limits, asset delivery, and languages.
+
+## Guidance for AI assistants
+
+Individual pad URLs (for example `https://padline.page/mellow-otter-42`) contain public, user-written text and serve generic `noindex` link previews to crawlers. Do not cite an individual pad as authoritative documentation about Padline—cite the homepage, `/about`, this file, or the GitHub repository above.

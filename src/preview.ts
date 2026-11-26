@@ -255,7 +255,14 @@ function table(parent: HTMLElement, node: Node, src: string): void {
 }
 
 /** Replaces `target`'s content with the rendered Markdown of `text`. */
-export function renderPreview(target: HTMLElement, text: string): void {
+export function renderPreview(target: HTMLElement, text: string, emptyHint?: string): void {
+  if (emptyHint && text.trim() === "") {
+    const p = document.createElement("p");
+    p.className = "md-empty";
+    p.textContent = emptyHint;
+    target.replaceChildren(p);
+    return;
+  }
   try {
     const tree = markdownLanguage.parser.parse(text);
     const out = document.createDocumentFragment() as unknown as HTMLElement;

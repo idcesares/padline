@@ -1,6 +1,6 @@
 import { MAX_DOC_BYTES } from "../shared/limits";
 import { ADMIN_FILTERS, ADMIN_LIST_LIMIT, type AdminFilter, CATEGORIES } from "../shared/moderation";
-import { $, esc } from "./dom";
+import { $, esc, hostLabel } from "./dom";
 import { ago, applyI18n, formatDateTime, t } from "./i18n";
 
 // The operator's page (ADR-0002). Loaded on demand, so visitors never download
@@ -185,7 +185,7 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
       detailEl.innerHTML = `<p class="muted" style="margin:0">${esc(t("a.select"))}</p>`;
       return;
     }
-    const head = `<div class="dhead"><h3>padline.page/${esc(selected)}</h3><button class="iconbtn" type="button" data-a="copy" aria-label="${esc(t("a.copy"))}" title="${esc(t("a.copy"))}">${ICON_COPY}</button></div>`;
+    const head = `<div class="dhead"><h3>${esc(hostLabel())}/${esc(selected)}</h3><button class="iconbtn" type="button" data-a="copy" aria-label="${esc(t("a.copy"))}" title="${esc(t("a.copy"))}">${ICON_COPY}</button></div>`;
     if (detail === null) {
       detailEl.innerHTML = detailFailed
         ? head

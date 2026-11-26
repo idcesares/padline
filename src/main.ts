@@ -1,10 +1,10 @@
 import "./style.css";
 import { checkSlug, normalizeSlug } from "../shared/slug";
 import { mountAbout } from "./about";
-import { t } from "./i18n";
+import { ensureLocale, t } from "./i18n";
 import { mountLanding } from "./landing";
 import { renderNotice } from "./notice";
-import { applyTheme } from "./prefs";
+import { applyTheme, getLang } from "./prefs";
 import { mountReport } from "./report";
 import { createRouteLoader } from "./route-loader";
 
@@ -36,6 +36,11 @@ function home(): void {
   navigate("/");
 }
 
+function setCanonical(path: string): void {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (link) link.href = `${location.origin}${path}`;
+}
+
 function render(): void {
   dispose?.();
   dispose = null;
@@ -45,6 +50,7 @@ function render(): void {
   const raw = decodePath(location.pathname);
   if (raw === "") {
     document.title = TITLE;
+    setCanonical("/");
     dispose = mountLanding(app!, (slug) => navigate(`/${slug}`));
     return;
   }
@@ -52,17 +58,20 @@ function render(): void {
   // All of these are reserved slugs, so they can never be a pad.
   if (raw === "report") {
     document.title = `${t("r.title")} · ${TITLE}`;
+    setCanonical("/report");
     const pad = normalizeSlug(new URLSearchParams(location.search).get("pad") ?? "");
     dispose = mountReport(app!, pad, home);
     return;
   }
   if (raw === "about") {
     document.title = `${t("ab.title")} · ${TITLE}`;
+    setCanonical("/about");
     dispose = mountAbout(app!, home);
     return;
   }
   if (raw === "admin") {
     document.title = `Admin · ${TITLE}`;
+    setCanonical("/admin");
     loadView(() => import("./admin"), ({ mountAdmin }) => {
       dispose = mountAdmin(app!, (slug) => navigate(`/${slug}`));
     });
@@ -74,6 +83,7 @@ function render(): void {
   document.title = `${slug || raw} · ${TITLE}`;
 
   if (verdict !== "ok") {
+    setCanonical("/");
     renderNotice(app!, {
       title: t(verdict === "reserved" ? "st.reserved.t" : "st.invalid.t"),
       body: t(verdict === "reserved" ? "l.err.reserved" : "l.err.invalid"),
@@ -83,6 +93,7 @@ function render(): void {
   }
 
   if (slug !== raw) history.replaceState(null, "", `/${slug}`);
+  setCanonical(`/${slug}`);
   loadView(() => import("./editor"), ({ mountEditor }) => {
     dispose = mountEditor(app!, slug, {
       home,
@@ -111,4 +122,4 @@ function loadView<T>(load: () => Promise<T>, mount: (module: T) => void): void {
 }
 
 window.addEventListener("popstate", render);
-render();
+void ensureLocale(getLang()).then(render);

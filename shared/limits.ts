@@ -29,3 +29,6 @@ export const MSG_PAD_FULL = "pad-full";
 
 /** Broadcast once the pad is back under the limit, so clients can drop the banner. */
 export const MSG_PAD_OK = "pad-ok";
+
+/** Broadcast after the room commits a document update to Durable Object storage. */
+export const MSG_PAD_SAVED = "pad-saved";

@@ -6,7 +6,7 @@ Padline is a public, no-account, real-time notepad. Opening an address *is* open
 
 - **Pad**: one shared document, identified by its slug. The unit of everything: sync, storage, size limit, moderation.
 - **Slug**: the path segment that identifies a pad (`/mellow-otter-42`). Flat, lowercase letters, digits and hyphens, 1 to 64 characters, accents folded (ADR-0003). The slug *is* the pad's identity; there is no separate ID.
-- **Room**: the server-side authority for one pad: a Cloudflare Durable Object (via y-partyserver) holding live connections, Yjs state and SQLite persistence. One pad, one room.
+- **Room**: the server-side authority for one pad: a SQLite-backed Cloudflare Durable Object (hibernating WebSockets) holding live connections, Yjs state and persistence. One pad, one room.
 - **Identity**: a visitor's auto-generated name and colour (for example "Amber Fox"), kept in localStorage. Not an account; used only for presence.
 - **Presence**: who is in the pad right now: avatars, coloured cursors and selections, carried over Yjs awareness.
 - **Report**: a notice from the public report page that a pad should be looked at. Never proof that the pad exists.
@@ -25,7 +25,7 @@ Padline is a public, no-account, real-time notepad. Opening an address *is* open
 
 ## Stack (see ADR-0001)
 
-Vite and plain TypeScript, hand-written CSS · CodeMirror 6 · Yjs · y-codemirror.next · y-indexeddb · Cloudflare Workers · Durable Objects (SQLite-backed) · y-partyserver · WebSocket hibernation. One Worker, one `wrangler deploy`, starting on the free tier.
+Vite and plain TypeScript, hand-written CSS · CodeMirror 6 · Yjs · y-codemirror.next · y-indexeddb · Cloudflare Workers · Durable Objects (SQLite-backed, WebSocket hibernation) · D1. One Worker, one `wrangler deploy`, starting on the free tier.
 
 ## Design spec
 

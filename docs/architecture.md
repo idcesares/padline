@@ -23,21 +23,21 @@ flowchart LR
 | `worker/index.ts` | Entry. Host redirect, `/parties` routing, `/api/health`, crawler previews, security headers, the HTML shell. |
 | `worker/pad-room.ts` | `PadRoom`: connections, the Yjs document, persistence, limits, block enforcement, `?op=status`. |
 | `worker/moderation.ts` | `/api/report` and the operator API under `/api/admin/*`: validation, D1 reads and writes, calls to the room. |
-| `worker/access.ts` | Cloudflare Access JWT verification (RS256, cached JWKS); fails closed. |
+| `worker/access.ts` | Cloudflare Access JWT verification (RS256, isolate + edge-cached JWKS); fails closed. |
 | `shared/moderation.ts` | Report categories, field limits, admin filters. |
-| `migrations/` | D1 schema: `pads`, `reports`, `actions`. |
-| `worker/moderation-ledger.ts` | Inert placeholder for an applied migration; see [Configuration](reference/configuration.md#migrations). |
+| `migrations/` | D1 schema and indexes: `pads`, `reports`, `actions`. |
 | `src/main.ts` | Router: loads the editor and admin on demand and disposes the previous view. Failed loads offer retry. |
 | `src/route-loader.ts` | Prevents a delayed route load from mounting after navigation. |
 | `src/landing.ts` | The landing page: address input, "Opens as ..." preview, random address, recent pads. |
-| `src/editor.ts` | The pad, loaded on demand: CodeMirror, Yjs, sync provider, presence, status, banners, menu, share dialog. |
+| `src/editor.ts` | The pad, loaded on demand: CodeMirror, Yjs, presence, status, banners, menu, share dialog. |
+| `src/sync.ts` | Native browser Yjs WebSocket + BroadcastChannel provider with `"ping"`/`"pong"` hibernation keepalives and dead-socket recovery. |
 | `src/preview.ts` | Markdown preview: the editor's Lezer parse rendered with DOM calls and `textContent` only, never as HTML. |
 | `src/about.ts` | The static About page at `/about`. |
 | `src/report.ts` | The public report form at `/report`. |
 | `src/admin.ts` | The operator page at `/admin`, loaded as a separate chunk. |
 | `src/notice.ts` | Full-screen states: reserved or invalid address, busy, removed. |
 | `src/prefs.ts` | Theme, language, identity and recent pads, in localStorage. |
-| `src/i18n.ts` | Strings for six languages (en, pt-BR, es, fr, de, it); `en` defines the keys and the others are typed against it ([ADR-0005](adr/0005-interface-languages.md)). |
+| `src/i18n.ts` | Lazy locale loader and formatting helpers; `src/locales/en.ts` defines the keys and `src/locales/{pt,es,fr,de,it}.ts` are typed against it and loaded on demand ([ADR-0005](adr/0005-interface-languages.md)). |
 | `src/style.css` | All styles, as design tokens plus components. |
 
 ## Flows
@@ -51,11 +51,11 @@ flowchart LR
 
 ### Saving
 
-The room persists the full document state under the `doc` key, debounced (about 2 seconds, at most every 10). An empty document is never persisted, so a typo or a crawler creates nothing. The client's status pill reads "saving" for a moment after a local edit, then "saved".
+The room persists the full document state synchronously to SQLite-backed Durable Object KV (`ctx.storage.kv` / `transactionSync`) under the `doc` key, debounced (1 second, at most every 5 seconds) and flushed immediately when a WebSocket closes so edits are not lost to hibernation or eviction. An empty document performs zero storage writes, so a typo, status probe, or crawler creates nothing. WebSockets use Cloudflare's WebSocket Hibernation API with `"ping"`/`"pong"` auto-response and attachment-backed awareness cleanup across wake cycles. After committing `doc`, the room broadcasts `pad-saved` so the client's status pill clears "saving" to "saved" only once persisted.
 
 ### Hitting the size limit
 
-On save, if the state exceeds 1 MB the room stops persisting, stores `docOverCap`, and broadcasts `pad-full`; every client shows a banner. Edits keep working in the warm room and in each device cache. When a later save fits again the room persists, clears the flag, and broadcasts `pad-ok`. Past twice the limit the room becomes read-only to stop unbounded growth. See [ADR-0003](adr/0003-pad-lifecycle-and-limits.md).
+Document growth is checked synchronously on incoming updates as well as on save. Once the state exceeds 1 MB the room stops persisting `doc`, stores `docOverCap`, and broadcasts `pad-full`; every client shows a banner. Edits keep working in the warm room and in each device cache. When a later save fits again the room persists, clears the flag, and broadcasts `pad-ok`. Past twice the limit (2 MB) the room immediately becomes read-only to stop unbounded growth. See [ADR-0003](adr/0003-pad-lifecycle-and-limits.md).
 
 ### Offline
 
@@ -75,18 +75,19 @@ After the first non-empty save the room writes one row to the D1 `pads` table (s
 | --- | --- | --- |
 | Durable Object storage | `doc` | Full Yjs state as one update |
 | Durable Object storage | `docOverCap` | `true` while the pad is over the limit |
-| Durable Object storage | `blocked` | `{ at, category?, reason? }` when blocked |
+| Durable Object storage | `blocked` | `{ at, category }` when blocked |
+| Durable Object storage | `lastIndexAt` | Unix time (ms) of the last D1 index write, preserving the 1-minute throttle across hibernation |
 | IndexedDB (browser) | `padline:<slug>` | The local copy of a pad |
 | localStorage (browser) | prefs keys | Theme, language, identity, recent pads |
 
 ## Security boundaries
 
 - Pads are public. The boundary that matters is the room: it enforces slug validity, blocks, the connection cap, the message size and the document size.
-- Room `admin-*` operations are refused on the public `/parties` route by the Worker.
+- The Worker pre-validates slugs and public HTTP operations on `/parties/pad-room/*` before touching any Durable Object, so invalid addresses, reserved slugs, and `admin-*` probes never instantiate a room.
 - `/admin` and `/api/admin/*` require a valid Access JWT checked in the Worker, and same-origin `Origin` on `POST`. With the Access variables empty they answer `403`.
 - The Content Security Policy forbids inline scripts; styles and fonts may come from Google Fonts. HSTS and the CSP are set in production only.
 - Pad content never appears in logs or in link previews: the preview for a crawler is generic.
 
 ## Tests
 
-`npm test` runs `test/slug.test.ts` (unit) and `test/worker.test.ts` (in `workerd`, against the real Durable Object): valid slugs stay connected, invalid and reserved slugs close with `4400`, `?op=status` answers, and `admin-*` ops return 404 on the public route. There is no browser test suite yet.
+`npm test` runs two Vitest projects: `workers` in `workerd` against the real hibernating Durable Object and D1 (`test/slug.test.ts`, `test/route-loader.test.ts`, `test/access.test.ts`, `test/moderation.test.ts`, `test/worker.test.ts`), and `dom` in `happy-dom` (`test/dom/preview.test.ts` including XSS/protocol safety, `test/dom/qr.test.ts`, and `test/dom/prefs-i18n.test.ts`). There is still no full browser E2E suite.

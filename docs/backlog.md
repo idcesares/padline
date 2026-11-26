@@ -31,7 +31,7 @@ Also checked 2026-11-01:
 - Checked 2026-11-01 in the in-app browser at 320px: the More menu in all six languages (French "Système" needed tighter theme-button padding, scoped to `html[lang="fr"]`; re-measure if that scoped rule is changed), share dialog, report form and About in German, the choice surviving a reload, an invalid stored value falling back to the browser language.
 - Also checked 2026-11-01 at 320px: landing (with its slug, reserved-word and 64-char hints), About and report in ES, FR and IT; landing hints in DE and PT; the admin page in all six languages. No horizontal overflow, except the admin list tabs in ES and PT (PT predates the languages), which were clipped; they now wrap onto two rows (`.ahead .seg` in `src/style.css`). The admin check ran on the local dev server, whose D1 has no migrations applied, so the list showed its error state, not rows; the admin table with data and the pad detail pane were not checked in the new languages.
 - The picker is a `<select>`, not the mockup's segmented control (six buttons do not fit at 320px). The mockup was not updated.
-- Language can only be changed from the editor menu. The landing, About and report pages have no picker.
+- Language can be changed from the landing footer and the editor menu. About and report pages follow the stored choice or browser language.
 - Not localized: the crawler link preview (`worker/index.ts`) and the static meta tags in `index.html`. Right-to-left languages are deferred.
 
 ## Admin view pass (2026-11-08)
@@ -46,7 +46,7 @@ Stays inside the ADR-0002 cap: counts and a fifth list filter, no cases, exports
 
 ## Known gaps
 
-- `src/preview.ts` and `src/qr.ts` have no automated tests (the suite runs in workerd, without a DOM).
+- There is no full browser E2E suite (DOM unit tests in `test/dom/` now cover `src/preview.ts`, `src/qr.ts`, `src/prefs.ts`, and `src/i18n.ts`).
 - The preview shows single line breaks as breaks, unlike strict Markdown. Deliberate.
 - On mobile the preview is one toggle button, not the mockup's segmented control.
 

@@ -7,7 +7,8 @@ Everything a client can call. There is no REST API for pads: a pad is a WebSocke
 | Request | Response |
 | --- | --- |
 | `GET /` and any `GET /<path>` | The HTML shell (`index.html`). The client decides what the path means. |
-| `GET /<slug>` from a known link-preview crawler | A small generic HTML page with Open Graph tags and `noindex`. It never reads the pad. |
+| `GET /<slug>` from a known search, AI or link-preview crawler | A small generic HTML page with Open Graph tags, `og:image`, `noindex, nofollow`, and `X-Robots-Tag`. Never reads the pad. |
+| `GET /about` from a known search, AI or link-preview crawler | A static HTML summary of `/about` with its own canonical URL so non-JS crawlers can index it directly. |
 | `GET /assets/*` | Served by Cloudflare, not the Worker. A missing file is a plain 404. |
 | Any request on `www.padline.page` or `padline.dcesares.dev` | `301` to the same path on `padline.page`. |
 
@@ -67,13 +68,13 @@ What a visitor may learn about a pad that was removed.
 
 `at` is a Unix time in milliseconds; `category` may be `null`. The operator's reason is never returned. A pad that exists and is not blocked looks the same as one that does not exist.
 
-Any other `op`, or any method other than `GET`, returns `404` `{"error":"unknown-op"}`. Any `op` starting with `admin-` on `/parties/*` returns the same, from the Worker, before it reaches a room.
+Any other `op`, or any method other than `GET`, returns `404` `{"error":"unknown-op"}` from the Worker before instantiating a room.
 
 ### WebSocket `/parties/pad-room/<slug>`
 
-Speaks the y-partyserver protocol: the Yjs sync handshake and the Yjs awareness protocol. The shared text is the Y.Text named `text`.
+Speaks the Yjs sync and awareness binary protocol (`y-protocols`), plus `__YPS:`-prefixed custom string messages and a `"ping"` / `"pong"` hibernation auto-response. The shared text is the Y.Text named `text`.
 
-A connection is accepted only if the slug is valid, the pad is not blocked, and the room has no more than 50 connections.
+Invalid or reserved slugs are closed with `4400` directly by the Worker before touching a room. Upgrade bursts past 60/min per IP are answered with `429` (`Retry-After: 60`) before touching a room. Valid slugs are accepted by the room only if the pad is not blocked and the room has fewer than 50 connections.
 
 #### Close codes
 
@@ -92,6 +93,7 @@ Sent by the room as y-partyserver custom messages:
 | --- | --- |
 | `pad-full` | The document crossed 1 MiB, and to anyone who connects while it is over. |
 | `pad-ok` | The document is back under the limit. |
+| `pad-saved` | The room committed the document update to Durable Object storage. |
 
 ## Security headers
 

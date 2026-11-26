@@ -2,7 +2,6 @@
 // content never passes through here except as a live excerpt for the operator,
 // which is read from the room per request and not stored anywhere.
 
-import { getServerByName } from "partyserver";
 import {
   ADMIN_FILTERS,
   ADMIN_LIST_LIMIT as LIST_LIMIT,
@@ -13,7 +12,7 @@ import {
 } from "../shared/moderation";
 import { isValidSlug, normalizeSlug } from "../shared/slug";
 import { authorizeAdmin } from "./access";
-import type { Env, PadRoom } from "./pad-room";
+import type { Env } from "./pad-room";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOG_LIMIT = 30;
@@ -172,9 +171,7 @@ async function adminCounts(env: Env, now: number) {
   return { reported: row?.reported ?? 0, blocked: row?.blocked ?? 0, active: row?.active ?? 0 };
 }
 
-async function roomOf(env: Env, slug: string) {
-  return (await getServerByName(env.PadRoom as never, slug)) as unknown as DurableObjectStub<PadRoom>;
-}
+const roomOf = (env: Env, slug: string) => env.PadRoom.getByName(slug);
 
 /**
  * Everything under `/api/admin/`. Every request is authorized first, and a
@@ -248,7 +245,7 @@ async function adminResponse(request: Request, env: Env): Promise<Response> {
         // The excerpt is read from the room each time and never stored. Only
         // for pads the index knows, so a lookup cannot spin up empty rooms.
         const live = pad && pad.status !== "blocked";
-        const excerpt = live ? await (await roomOf(env, slug)).adminExcerpt() : null;
+        const excerpt = live ? await roomOf(env, slug).adminExcerpt() : null;
         return json({ slug, pad, reports, excerpt });
       }
 
@@ -256,7 +253,7 @@ async function adminResponse(request: Request, env: Env): Promise<Response> {
         // Only pads the index knows: clearing an unknown slug would create and log a pad that never existed.
         const known = await env.DB.prepare("SELECT 1 AS ok FROM pads WHERE slug = ?").bind(slug).first();
         if (!known) return json({ error: "not-found" }, 404);
-        const { size, blocked } = await (await roomOf(env, slug)).adminClear();
+        const { size, blocked } = await roomOf(env, slug).adminClear();
         if (blocked) return json({ error: "blocked" }, 409);
         await env.DB.batch([
           env.DB.prepare(
@@ -271,7 +268,7 @@ async function adminResponse(request: Request, env: Env): Promise<Response> {
       if (request.method === "POST" && verb === "block") {
         const body = await readJson(request);
         if (!body || !isCategory(body.category)) return json({ error: "invalid-category" }, 400);
-        const { done, category } = await (await roomOf(env, slug)).adminBlock(body.category);
+        const { done, category } = await roomOf(env, slug).adminBlock(body.category);
         if (!done) {
           // Already blocked in the room. If the index agrees, nothing to do; if it does
           // not (an earlier write failed with 503), fall through and finish the record.

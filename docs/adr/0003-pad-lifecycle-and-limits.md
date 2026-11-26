@@ -40,7 +40,10 @@ product. They also protect the Cloudflare free tier.
   refuses edits outright. This is a soft cap on purpose: a hard refusal would
   also block the deletions that fix the problem.
 - About 50 live connections per pad, with a message size limit.
-- Rate limiting is a Cloudflare rule, not application code.
+- Rate limiting is enforced at Cloudflare's edge: a zone WAF rule protects
+  `/api/report` (so application code on the report path never reads an IP
+  address, ADR-0002), and a Workers `ratelimits` binding caps WebSocket
+  upgrades to `/parties/pad-room/*` per IP ephemerally without storing IPs.
 - No images or file uploads.
 - Download as `.md` or `.txt`.
 
@@ -49,8 +52,8 @@ product. They also protect the Cloudflare free tier.
 - The slug validator and reserved list are shared by the client and the Worker.
 - The 1 MB, 50-connection and message limits are constants in one module
   (`shared/limits.ts`) and are listed in `docs/reference/configuration.md`.
-- The room reads only the `doc`, `docOverCap` and `blocked` storage keys;
-  anything else in a room's storage is ignored.
+- The room reads only the `doc`, `docOverCap`, `blocked` and `lastIndexAt`
+  storage keys; anything else in a room's storage is ignored.
 - Cloudflare free-tier figures (requests per day, Durable Object and D1 limits)
   must be verified on the official pages before launch.
 

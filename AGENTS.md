@@ -67,8 +67,6 @@ check UI changes against `docs/design/mockup.html` by eye.
 - Windows reserves TCP ports 5142 to 5241; the dev server is pinned to
   `127.0.0.1:8788` in `vite.config.ts` for this reason. Do not "fix" the port
   back to a default.
-- `npm install` needs `--legacy-peer-deps` (already set in `.npmrc`) because
-  `y-partyserver` peers `workers-types` v4 against wrangler's v5.
 - `vite build` and `vitest` can leave orphaned `workerd.exe` processes that lock
   `dist\padline\.wrangler`, breaking the next build with `EPERM`. Fix: stop any
   `workerd` processes and remove `dist` before rebuilding.

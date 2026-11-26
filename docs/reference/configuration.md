@@ -22,9 +22,12 @@ Defined in `wrangler.jsonc`.
 
 | Binding | Type | Notes |
 | --- | --- | --- |
-| `PadRoom` | Durable Object (SQLite-backed) | One instance per slug. |
-| `ASSETS` | Static assets | `not_found_handling: "none"`; `run_worker_first: ["/*", "!/assets/*"]`. |
-| `DB` | D1 database `padline` | Pad index, reports and the action log ([ADR-0002](../adr/0002-lean-moderation.md)). Schema in `migrations/`. |
+| `PadRoom` | Durable Object (SQLite-backed) | One instance per slug, with WebSocket hibernation. |
+| `ASSETS` | Static assets | `not_found_handling: "none"`; `run_worker_first` excludes `/assets/*` and static root files (`/favicon.svg`, `/apple-touch-icon.png`, `/og.png`, `/site.webmanifest`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/humans.txt`). |
+| `DB` | D1 database `padline` | Pad index, reports and the action log ([ADR-0002](../adr/0002-lean-moderation.md)). Schema and partial indexes in `migrations/`. |
+| `ROOM_CONNECT_LIMIT` | Workers Rate Limit | 60 WebSocket upgrades / 60s per IP on `/parties/pad-room/*` (`429` with `Retry-After: 60`). Ephemeral edge counter; never stored. |
+
+Worker types are generated from `wrangler.jsonc` into `worker-configuration.d.ts` via `npm run cf-typegen`.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
@@ -38,16 +41,21 @@ Database scripts: `npm run db:migrate:local` applies `migrations/` to the local 
 
 ## Migrations
 
-| Tag | Adds |
+| Tag | Change |
 | --- | --- |
-| `v1` | `PadRoom` (SQLite-backed) |
-| `v2` | `ModerationLedger` (inert placeholder, see `worker/moderation-ledger.ts`) |
+| `v1` | Adds `PadRoom` (SQLite-backed) |
+| `v2` | Added `ModerationLedger` (later retired) |
+| `v3` | Deletes `ModerationLedger` (`deleted_classes`) |
 
-Applied migrations are append-only. Removing the placeholder requires a `deleted_classes` migration and erases what that namespace stores.
+Applied migrations are append-only; never edit or reorder applied tags.
 
-## Routes
+## Routes and exposure
 
-`padline.page`, `www.padline.page` and `padline.dcesares.dev`, as custom domains. `www` and the alternate domain redirect (301) to `padline.page`. Replace these in a fork.
+`padline.page`, `www.padline.page` and `padline.dcesares.dev`, as custom domains. `www` and the alternate domain redirect (301) to `padline.page`. `workers_dev` and `preview_urls` are explicitly `false` so no `*.workers.dev` URL can bypass zone WAF rules or Cloudflare Access. Replace `routes` in a fork (or re-enable `workers_dev` if deploying without a custom domain).
+
+## Observability
+
+Workers observability is enabled in `wrangler.jsonc` with `redact_query_string: true` and invocation logs on, so query parameters (such as `/report?pad=...` or admin search terms) are never persisted in Worker logs.
 
 ## Headers
 
@@ -57,7 +65,7 @@ Applied migrations are append-only. Removing the placeholder requires a `deleted
 
 ## Public files
 
-`public/robots.txt`, `public/sitemap.xml`, `public/llms.txt`, `public/humans.txt`, `public/favicon.svg`.
+`public/favicon.svg`, `public/apple-touch-icon.png`, `public/og.png`, `public/site.webmanifest`, `public/robots.txt`, `public/sitemap.xml`, `public/llms.txt`, `public/humans.txt`.
 
 ## Free tier
 

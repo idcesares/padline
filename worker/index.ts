@@ -1,18 +1,24 @@
-import { routePartykitRequest } from "partyserver";
+import { CLOSE } from "../shared/limits";
 import { isValidSlug } from "../shared/slug";
 import { authorizeAdmin } from "./access";
 import { handleAdmin, handleReport } from "./moderation";
 import type { Env } from "./pad-room";
 
 export { PadRoom } from "./pad-room";
-// Kept only so migration v2 stays valid; see the file.
-export { ModerationLedger } from "./moderation-ledger";
 
 const CANONICAL_HOST = "padline.page";
 const ALIAS_HOSTS = new Set(["www.padline.page", "padline.dcesares.dev"]);
 
+/** True for SPA page paths that never map to a static file or Vite dev module. */
+const isPageRoute = (pathname: string): boolean =>
+  pathname === "/" ||
+  (!pathname.includes(".") &&
+    !pathname.startsWith("/@") &&
+    !pathname.startsWith("/src/") &&
+    !pathname.startsWith("/node_modules/"));
+
 const CRAWLER_RE =
-  /facebookexternalhit|twitterbot|slackbot|discordbot|linkedinbot|whatsapp|telegrambot|googlebot|bingbot/i;
+  /facebookexternalhit|twitterbot|slackbot|discordbot|linkedinbot|whatsapp|telegrambot|googlebot|bingbot|gptbot|oai-searchbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|google-extended|applebot|duckduckbot|meta-externalagent|bluesky|mastodon/i;
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -21,20 +27,69 @@ const escapeHtml = (s: string) =>
 function previewResponse(slug: string, origin: string): Response {
   const title = escapeHtml(`/${slug} · Padline`);
   const description = "A shared pad. Open the link to read and edit together.";
+  const pageUrl = `${origin}/${slug}`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>${title}</title>
 <meta name="description" content="${description}">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex, nofollow">
+<link rel="canonical" href="${pageUrl}">
+<meta property="og:site_name" content="Padline">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${origin}/${slug}">
-<meta name="twitter:card" content="summary">
+<meta property="og:url" content="${pageUrl}">
+<meta property="og:image" content="${origin}/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${origin}/og.png">
 </head>
 <body><p>${title}</p></body>
+</html>`;
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html;charset=utf-8",
+      "x-robots-tag": "noindex, nofollow",
+    },
+  });
+}
+
+/** Static HTML summary for crawlers requesting /about so its canonical and copy are indexable without JS. */
+function aboutCrawlerResponse(origin: string): Response {
+  const title = "About · Padline";
+  const description =
+    "Padline is an open-source, public, no-account, real-time collaborative notepad. Learn how it works, its limits, and its moderation model.";
+  const pageUrl = `${origin}/about`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${pageUrl}">
+<meta property="og:site_name" content="Padline">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${pageUrl}">
+<meta property="og:image" content="${origin}/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${origin}/og.png">
+</head>
+<body>
+<main>
+<h1>About Padline</h1>
+<p>Padline is a plain, public, no-account, real-time notepad on the web. Open any URL address, start typing, and everyone on that address sees the same text live.</p>
+<p>Pads are public by design: anyone who knows an address can read and edit it, and the operator can see every pad. Use Padline for notes you are happy to share, not for secrets.</p>
+<p>Each pad holds up to 1 MB of text, supports Markdown highlighting and live preview, caches locally in IndexedDB for offline resilience, and can be downloaded as Markdown (.md) or plain text (.txt).</p>
+<p>A pad that breaks the content policy can be reported at <a href="${origin}/report">/report</a>. Reports store no pad content and no IP address. Source code is MIT-licensed on <a href="https://github.com/idcesares/padline">GitHub</a>.</p>
+</main>
+</body>
 </html>`;
   return new Response(html, {
     headers: { "content-type": "text/html;charset=utf-8" },
@@ -89,18 +144,62 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
-    // ADR-0002: a room's admin operations are never public. They are RPC calls
-    // from handleAdmin; this refusal keeps an `op=admin-*` query from ever
-    // becoming a second way in.
-    if (
-      url.pathname.startsWith("/parties/") &&
-      url.searchParams.get("op")?.startsWith("admin-")
-    ) {
-      return Response.json({ error: "unknown-op" }, { status: 404 });
+    // Room route: pre-validate slugs and public HTTP ops here so invalid
+    // addresses, reserved slugs and unknown ops never instantiate a Durable
+    // Object (ADR-0002, ADR-0003).
+    if (url.pathname.startsWith("/parties/")) {
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts.length !== 3 || parts[0] !== "parties" || parts[1] !== "pad-room") {
+        return withSecurityHeaders(
+          Response.json({ error: "not-found" }, { status: 404 }),
+          url.hostname,
+        );
+      }
+      let slug: string;
+      try {
+        slug = decodeURIComponent(parts[2]);
+      } catch {
+        slug = "";
+      }
+      if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+        if (!isValidSlug(slug)) {
+          const { 0: client, 1: server } = new WebSocketPair();
+          server.accept();
+          server.close(CLOSE.invalidSlug, "invalid-slug");
+          return new Response(null, { status: 101, webSocket: client });
+        }
+        // Ephemeral per-IP rate limit on WebSocket upgrades; IP is never logged
+        // or persisted (ADR-0003). /api/report remains WAF-only (ADR-0002).
+        const ip = request.headers.get("cf-connecting-ip");
+        if (ip && env.ROOM_CONNECT_LIMIT) {
+          const { success } = await env.ROOM_CONNECT_LIMIT.limit({ key: ip });
+          if (!success) {
+            return withSecurityHeaders(
+              new Response("Too many requests", {
+                status: 429,
+                headers: {
+                  "content-type": "text/plain;charset=utf-8",
+                  "retry-after": "60",
+                  "cache-control": "no-store",
+                },
+              }),
+              url.hostname,
+            );
+          }
+        }
+        return env.PadRoom.getByName(slug).fetch(request);
+      }
+      if (request.method !== "GET" || url.searchParams.get("op") !== "status") {
+        return withSecurityHeaders(
+          Response.json({ error: "unknown-op" }, { status: 404 }),
+          url.hostname,
+        );
+      }
+      if (!isValidSlug(slug)) {
+        return withSecurityHeaders(Response.json({ removed: null }), url.hostname);
+      }
+      return withSecurityHeaders(await env.PadRoom.getByName(slug).fetch(request), url.hostname);
     }
-
-    const roomResponse = await routePartykitRequest(request, env as never);
-    if (roomResponse) return roomResponse;
 
     // Dormant while run_worker_first excludes /assets/* (ADR-0004): the asset
     // router answers those. Written to stay correct if that is ever dropped,
@@ -140,7 +239,7 @@ export default {
 
     // The admin shell is the same static page as everything else, but only
     // someone Access has let in gets it. The data behind it checks again.
-    if (url.pathname === "/admin" || url.pathname === "/admin/") {
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) {
       const auth = await authorizeAdmin(request, env);
       if (!auth.ok) {
         return withSecurityHeaders(
@@ -153,15 +252,22 @@ export default {
       }
     }
 
+    const isCrawler = CRAWLER_RE.test(request.headers.get("user-agent") ?? "");
+    if (isCrawler && (url.pathname === "/about" || url.pathname === "/about/")) {
+      return withSecurityHeaders(aboutCrawlerResponse(url.origin), url.hostname);
+    }
     const slug = url.pathname.slice(1);
-    if (isValidSlug(slug) && CRAWLER_RE.test(request.headers.get("user-agent") ?? "")) {
+    if (isCrawler && isValidSlug(slug)) {
       return withSecurityHeaders(previewResponse(slug, url.origin), url.hostname);
     }
 
-    // not_found_handling is "none" (ADR-0004), so an address is not a file and
-    // the shell is served explicitly. The client decides what an address means.
-    const asset = await env.ASSETS.fetch(request);
-    if (asset.status !== 404) return withSecurityHeaders(asset, url.hostname);
+    // Serve static files and Vite dev modules (/@vite/*, /src/*, /node_modules/*)
+    // from ASSETS; SPA page routes go straight to /index.html without a wasted
+    // 404 lookup against ASSETS (ADR-0004).
+    if (!isPageRoute(url.pathname)) {
+      const asset = await env.ASSETS.fetch(request);
+      if (asset.status !== 404) return withSecurityHeaders(asset, url.hostname);
+    }
     const shell = await env.ASSETS.fetch(new URL("/index.html", url.origin));
     return withSecurityHeaders(shell, url.hostname);
   },

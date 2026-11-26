@@ -1,0 +1,23 @@
+{
+  "name": "Padline",
+  "short_name": "Padline",
+  "description": "A public, no-account, real-time notepad. Open an address, start typing, and everyone on it sees it live.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FCFCFD",
+  "theme_color": "#2F46E6",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

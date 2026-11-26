@@ -3,19 +3,63 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-    <title>Padline</title>
-    <meta name="description" content="A public notepad. Open an address, start typing, and everyone on that address sees it live. No account, no setup." />
+    <title>Padline — Open an address. Start typing.</title>
+    <meta name="description" content="A public, no-account, real-time collaborative notepad. Open any address, start typing, and everyone on that address sees it live with Markdown preview and offline sync." />
     <meta name="author" content="Isaac D'Césares" />
     <link rel="canonical" href="https://padline.page/" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Padline LLM summary" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FCFCFD" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12151C" />
     <meta property="og:site_name" content="Padline" />
-    <meta property="og:title" content="Padline" />
-    <meta property="og:description" content="A public notepad. Open an address, start typing, and everyone on that address sees it live." />
+    <meta property="og:title" content="Padline — Open an address. Start typing." />
+    <meta property="og:description" content="A public, no-account, real-time notepad. Open any address, start typing, and everyone on that address sees it live." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://padline.page/" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://padline.page/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Padline — Open an address. Start typing. A public, real-time notepad." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Padline — Open an address. Start typing." />
+    <meta name="twitter:description" content="A public, no-account, real-time notepad. Open any address, start typing, and everyone on that address sees it live." />
+    <meta name="twitter:image" content="https://padline.page/og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Padline",
+        "url": "https://padline.page/",
+        "description": "A public, no-account, real-time collaborative notepad. Open any URL address, start typing, and everyone on that address sees it live.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript and WebSockets",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "inLanguage": ["en", "pt-BR", "es", "fr", "de", "it"],
+        "license": "https://opensource.org/licenses/MIT",
+        "author": {
+          "@type": "Person",
+          "name": "Isaac D'Césares",
+          "url": "https://github.com/idcesares"
+        },
+        "sameAs": ["https://github.com/idcesares/padline"],
+        "featureList": [
+          "URL-first shared pads with no account or setup",
+          "Real-time collaborative editing and live cursors via Yjs CRDT",
+          "Offline-first local caching with IndexedDB automatic merge",
+          "Markdown syntax highlighting and safe DOM-only live preview",
+          "Download pads as Markdown (.md) or plain text (.txt)",
+          "Instant link and QR code sharing"
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -40,6 +84,18 @@
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
     </svg>
     <div id="app"></div>
+    <noscript>
+      <main style="max-width:40rem;margin:3rem auto;padding:0 1.25rem;font-family:system-ui,sans-serif;line-height:1.6">
+        <h1>Padline — Open an address. Start typing.</h1>
+        <p>Padline is a public, no-account, real-time collaborative notepad. Open any URL address (for example <code>padline.page/your-note</code>), start typing, and everyone on that address sees the same text live.</p>
+        <ul>
+          <li>No sign-up or setup required; pads are public by design.</li>
+          <li>Real-time CRDT sync (Yjs), live presence cursors, Markdown preview, and offline IndexedDB resilience.</li>
+          <li>Up to 1 MB per pad, downloadable as <code>.md</code> or <code>.txt</code>, open source under the MIT license.</li>
+        </ul>
+        <p>Enable JavaScript to use the live editor. <a href="/about">About Padline</a> · <a href="/report">Report a pad</a> · <a href="/llms.txt">Summary for AI assistants</a> · <a href="https://github.com/idcesares/padline">Source code</a></p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

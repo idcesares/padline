@@ -1,29 +1,56 @@
 # Padline (https://padline.page) — URL-first collaborative pads.
-# The homepage is open to crawling and indexing.
-# Individual pads are unlinked and not meant to be discovered by crawling;
-# see /llms.txt for a curated map of what's actually worth reading.
+# The homepage and /about are open to crawling and indexing.
+# Individual pads are unlinked, served with noindex to crawlers, and not meant
+# to be discovered by crawling; see /llms.txt for an authoritative product summary.
 
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 # AI assistants and answer engines — explicitly welcome, not just tolerated
 # by omission.
 User-agent: GPTBot
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 User-agent: anthropic-ai
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /parties/
 
 Sitemap: https://padline.page/sitemap.xml

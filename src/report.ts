@@ -1,6 +1,6 @@
 import { CATEGORIES, CONTACT_MAX, NOTE_MAX } from "../shared/moderation";
 import { checkSlug, normalizeSlug } from "../shared/slug";
-import { $, esc } from "./dom";
+import { $, esc, hostLabel } from "./dom";
 import { applyI18n, t } from "./i18n";
 import { renderNotice } from "./notice";
 
@@ -18,7 +18,7 @@ export function mountReport(app: HTMLElement, pad: string, home: () => void): ()
           <h1 data-i18n="r.title"></h1>
           <p data-i18n="r.sub"></p>
           <label class="fld"><span data-i18n="r.pad"></span>
-            <span class="addr sm"><span class="pre">padline.page/</span><input id="rPad" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" value="${esc(pad)}"></span>
+            <span class="addr sm"><span class="pre">${esc(hostLabel())}/</span><input id="rPad" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" value="${esc(pad)}"></span>
           </label>
           <label class="fld"><span data-i18n="r.cat"></span>
             <select id="rCat">${CATEGORIES.map((c) => `<option value="${c}" data-i18n="cat.${c}"></option>`).join("")}</select>

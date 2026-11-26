@@ -4,16 +4,24 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { yCollab } from "y-codemirror.next";
+import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { IndexeddbPersistence } from "y-indexeddb";
-import YProvider from "y-partyserver/provider";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
-import { CLOSE, MAX_DOC_BYTES, MSG_PAD_FULL, MSG_PAD_OK, TEXT_KEY } from "../shared/limits";
-import { $, copyText, esc, icon, makeToast } from "./dom";
-import { applyI18n, formatDate, LANG_NAMES, t } from "./i18n";
+import {
+  CLOSE,
+  MAX_DOC_BYTES,
+  MSG_PAD_FULL,
+  MSG_PAD_OK,
+  MSG_PAD_SAVED,
+  TEXT_KEY,
+} from "../shared/limits";
+import { isCategory } from "../shared/moderation";
+import { $, copyText, esc, hostLabel, icon, makeToast } from "./dom";
+import { applyI18n, ensureLocale, formatDate, LANG_NAMES, t } from "./i18n";
 import { renderNotice } from "./notice";
 import { renderPreview } from "./preview";
+import { PadSyncProvider } from "./sync";
 import {
   getIdentity,
   getLang,
@@ -36,7 +44,7 @@ export type EditorNav = {
   report: () => void;
 };
 
-type Status = "connecting" | "saved" | "saving" | "offline" | "reconnecting";
+type Status = "connecting" | "saved" | "saving" | "offline" | "reconnecting" | "error";
 
 const highlight = HighlightStyle.define([
   { tag: tags.heading1, class: "tok-h1" },
@@ -67,13 +75,13 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     <section class="screen ed" id="edScreen">
       <header class="bar" id="bar">
         <button class="logo" type="button" id="homeBtn" data-i18n-aria="e.home">p<span class="caret" aria-hidden="true"></span></button>
-        <button class="slug" type="button" id="slugBtn" data-i18n-aria="e.copyLink"><span class="pre">padline.page/</span><b>${esc(slug)}</b>${icon("copy")}</button>
+        <button class="slug" type="button" id="slugBtn" data-i18n-aria="e.copyLink"><span class="pre">${esc(hostLabel())}/</span><b>${esc(slug)}</b>${icon("copy")}</button>
         <span class="grow"></span>
         <div class="avatars" id="avatars" role="img"></div>
         <span class="status" id="status" data-s="connecting" role="status"><i></i><span id="statusText"></span></span>
         <button class="btn ghost" type="button" id="pvBtn" aria-pressed="false"><span class="i-view">${icon("eye")}</span><span class="i-back">${icon("edit")}</span><span class="lbl" data-i18n="e.preview"></span></button>
         <button class="btn primary" type="button" id="shBtn" data-i18n-aria="e.share">${icon("share")}<span class="lbl" data-i18n="e.share"></span></button>
-        <button class="icon" type="button" id="moreBtn" aria-haspopup="true" aria-expanded="false" data-i18n-aria="e.more">${icon("more")}</button>
+        <button class="icon" type="button" id="moreBtn" aria-controls="menu" aria-expanded="false" data-i18n-aria="e.more">${icon("more")}</button>
       </header>
       <div class="banners" id="banners" hidden></div>
       <div class="panes" id="panes">
@@ -84,10 +92,10 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
         <div class="prev-pane" id="prevPane" hidden><article class="md" id="md" aria-live="off"></article></div>
       </div>
       <div class="scrim" id="scrim" hidden></div>
-      <div class="menu" id="menu" role="menu" hidden>
-        <button class="it" type="button" role="menuitem" data-act="md">${icon("down")}<span data-i18n="m.md"></span></button>
-        <button class="it" type="button" role="menuitem" data-act="txt">${icon("down")}<span data-i18n="m.txt"></span></button>
-        <button class="it" type="button" role="menuitem" data-act="report">${icon("flag")}<span data-i18n="m.report"></span></button>
+      <div class="menu" id="menu" role="region" data-i18n-aria="e.more" hidden>
+        <button class="it" type="button" data-act="md">${icon("down")}<span data-i18n="m.md"></span></button>
+        <button class="it" type="button" data-act="txt">${icon("down")}<span data-i18n="m.txt"></span></button>
+        <button class="it" type="button" data-act="report">${icon("flag")}<span data-i18n="m.report"></span></button>
         <hr>
         <div class="row"><span data-i18n="m.theme"></span><div class="seg" id="thSeg"><button type="button" data-th="system" data-i18n="th.system"></button><button type="button" data-th="light" data-i18n="th.light"></button><button type="button" data-th="dark" data-i18n="th.dark"></button></div></div>
         <div class="row"><span data-i18n="m.lang"></span><select class="lgsel" id="lgSel" data-i18n-aria="m.lang">${LANGS.map((l) => `<option value="${l}" lang="${l}">${LANG_NAMES[l]}</option>`).join("")}</select></div>
@@ -121,20 +129,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   const shCopyT = $("#shCopyT", app);
   const toast = makeToast($("#toast", app));
 
-  // ---------- document, persistence, sync ----------
-
-  const doc = new Y.Doc();
-  const ytext = doc.getText(TEXT_KEY);
-  const awareness = new Awareness(doc);
-  awareness.setLocalStateField("user", { name: me.name, color: me.color, colorLight: `${me.color}33` });
-
-  const idb = new IndexeddbPersistence(`padline:${slug}`, doc);
-  const provider = new YProvider(location.host, slug, doc, {
-    party: "pad-room",
-    awareness,
-    protocol: location.protocol === "https:" ? "wss" : "ws",
-  });
-
   // ---------- state ----------
 
   let disposed = false;
@@ -145,8 +139,10 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   let savingTimer: ReturnType<typeof setTimeout> | undefined;
   let metaTimer: ReturnType<typeof setTimeout> | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  let typingTimer: ReturnType<typeof setTimeout> | undefined;
   let previewOn = false;
   let full = false;
+  let tooLarge = false;
   let recorded = false;
   let lastOpener: HTMLElement | null = null;
 
@@ -159,6 +155,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   // ---------- status pill and banners ----------
 
   function currentStatus(): Status {
+    if (tooLarge) return "error";
     if (!navigator.onLine) return "offline";
     if (wsStatus === "connected" && synced) return saving ? "saving" : "saved";
     return everConnected ? "reconnecting" : "connecting";
@@ -168,11 +165,20 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     const s = currentStatus();
     statusEl.dataset.s = s;
     statusText.textContent = t(`s.${s}`);
+    if (s === "offline" || s === "reconnecting" || s === "error" || full) {
+      screen.classList.remove("typing");
+      clearTimeout(typingTimer);
+    }
     const showOffline = s === "offline";
     const parts: string[] = [];
     if (showOffline) {
       parts.push(
         `<div class="banner warn">${icon("alert")}<div><b>${esc(t("st.offline.t"))}</b>${esc(t("st.offline.b"))}</div></div>`,
+      );
+    }
+    if (tooLarge) {
+      parts.push(
+        `<div class="banner bad">${icon("alert")}<div><b>${esc(t("st.tooLarge.t"))}</b>${esc(t("st.tooLarge.b"))}</div><button class="btn line sm" type="button" data-banner-act="reload">${esc(t("st.retry"))}</button></div>`,
       );
     }
     if (full) {
@@ -188,19 +194,72 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     saving = true;
     renderStatus();
     clearTimeout(savingTimer);
-    savingTimer = setTimeout(() => {
-      saving = false;
-      renderStatus();
-    }, 700);
+    // Normally cleared immediately when the room broadcasts MSG_PAD_SAVED;
+    // empty pads are never persisted (ADR-0003), so settle them quickly.
+    savingTimer = setTimeout(
+      () => {
+        saving = false;
+        renderStatus();
+      },
+      ytext.length === 0 ? 400 : 6500,
+    );
   }
+
+  function markSaved() {
+    if (!saving) return;
+    saving = false;
+    clearTimeout(savingTimer);
+    renderStatus();
+  }
+
+  // ---------- document, persistence, sync ----------
+
+  const doc = new Y.Doc();
+  const ytext = doc.getText(TEXT_KEY);
+  const awareness = new Awareness(doc);
+  awareness.setLocalStateField("user", { name: me.name, color: me.color, colorLight: `${me.color}33` });
+
+  const idb = new IndexeddbPersistence(`padline:${slug}`, doc);
+  const provider = new PadSyncProvider(slug, doc, awareness, {
+    onStatus: (status) => {
+      wsStatus = status;
+      if (status === "connected") everConnected = true;
+      renderStatus();
+    },
+    onSync: (isSynced) => {
+      synced = isSynced;
+      if (isSynced && ytext.length > 0) record();
+      renderStatus();
+    },
+    onCustomMessage: (message) => {
+      if (message === MSG_PAD_SAVED) {
+        markSaved();
+        return;
+      }
+      if (message === MSG_PAD_FULL) full = true;
+      else if (message === MSG_PAD_OK) full = false;
+      else return;
+      renderStatus();
+    },
+    onClose: (event) => {
+      if (disposed) return;
+      if (event.code === CLOSE.removed) void showRemoved();
+      else if (event.code === CLOSE.busy) showBusy();
+      else if (event.code === CLOSE.invalidSlug) showInvalid();
+      else if (event.code === CLOSE.tooLarge) showTooLarge();
+    },
+  });
 
   // ---------- meta line ----------
 
   function renderMeta() {
     const text = ytext.toString();
     const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-    const kb = new TextEncoder().encode(text).length / 1024;
+    const bytes = new TextEncoder().encode(text).length;
+    const kb = bytes / 1024;
     meta.textContent = `${words} ${t("e.words")} · ${kb.toFixed(1)} KB / ${MAX_DOC_BYTES / 1024 / 1024} MB`;
+    meta.dataset.warn =
+      bytes > MAX_DOC_BYTES ? "over" : bytes >= MAX_DOC_BYTES * 0.8 ? "near" : "";
   }
 
   function scheduleMeta() {
@@ -212,7 +271,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
 
   function renderPreviewNow() {
     clearTimeout(previewTimer);
-    renderPreview(mdEl, ytext.toString());
+    renderPreview(mdEl, ytext.toString(), t("e.previewEmpty"));
   }
 
   function schedulePreview() {
@@ -272,7 +331,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     state: EditorState.create({
       doc: ytext.toString(),
       extensions: [
-        keymap.of(defaultKeymap),
+        keymap.of([...yUndoManagerKeymap, ...defaultKeymap]),
         drawSelection(),
         EditorView.lineWrapping,
         markdown({ base: markdownLanguage }),
@@ -307,32 +366,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     renderMeta();
   });
 
-  provider.on("status", ({ status }: { status: "connected" | "disconnected" | "connecting" }) => {
-    wsStatus = status;
-    if (status === "connected") everConnected = true;
-    renderStatus();
-  });
-
-  provider.on("sync", (isSynced: boolean) => {
-    synced = isSynced;
-    if (isSynced) record();
-    renderStatus();
-  });
-
-  provider.on("custom-message", (message: string) => {
-    if (message === MSG_PAD_FULL) full = true;
-    else if (message === MSG_PAD_OK) full = false;
-    else return;
-    renderStatus();
-  });
-
-  provider.on("connection-close", (event: CloseEvent) => {
-    if (disposed) return;
-    if (event.code === CLOSE.removed) void showRemoved();
-    else if (event.code === CLOSE.busy) showBusy();
-    else if (event.code === CLOSE.invalidSlug) showInvalid();
-  });
-
   awareness.on("change", renderAvatars);
 
   // ---------- closed pads ----------
@@ -355,8 +388,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
       const res = await fetch(`/parties/pad-room/${encodeURIComponent(slug)}?op=status`);
       const data = (await res.json()) as { removed?: { at: number; category: string } | null };
       if (data.removed) {
-        const known = ["spam", "scam", "illegal", "harassment", "personal", "other"];
-        const cat = known.includes(data.removed.category) ? data.removed.category : "other";
+        const cat = isCategory(data.removed.category) ? data.removed.category : "other";
         body = t("st.removed.cat", { cat: t(`cat.${cat}`), date: formatDate(data.removed.at) });
       }
     } catch {
@@ -364,7 +396,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     }
     renderNotice(app, {
       title: t("st.removed.t"),
-      slugline: `padline.page/${slug}`,
+      slugline: `${hostLabel()}/${slug}`,
       body,
       actions: [{ label: t("e.home"), run: nav.home }],
     });
@@ -374,7 +406,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     leave();
     renderNotice(app, {
       title: t("st.busy.t"),
-      slugline: `padline.page/${slug}`,
+      slugline: `${hostLabel()}/${slug}`,
       body: t("st.busy.b"),
       actions: [
         { label: t("st.retry"), primary: true, run: nav.reload },
@@ -390,6 +422,16 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
       body: t("l.err.invalid"),
       actions: [{ label: t("e.home"), primary: true, run: nav.home }],
     });
+  }
+
+  function showTooLarge() {
+    // Stop auto-reconnecting so the oversize update does not loop endlessly,
+    // while keeping the editor mounted so the visitor can undo or download.
+    tooLarge = true;
+    saving = false;
+    clearTimeout(savingTimer);
+    provider.disconnect();
+    renderStatus();
   }
 
   // ---------- menu ----------
@@ -432,6 +474,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     renderAvatars();
     syncMenuState();
     renderPreviewButton();
+    if (previewOn) renderPreviewNow();
     app.querySelector("#qrTile svg")?.setAttribute("aria-label", `${t("sh.qr")} ${url}`);
     view.dispatch({ effects: placeholderSlot.reconfigure(placeholder(t("e.ph"))) });
     view.contentDOM.setAttribute("aria-label", t("e.pad"));
@@ -468,7 +511,9 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     const lg = (e.target as HTMLSelectElement).value;
     if (isLang(lg)) {
       setLang(lg);
-      renderText();
+      void ensureLocale(lg).then(() => {
+        if (!disposed) renderText();
+      });
     }
   });
 
@@ -546,10 +591,19 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   });
 
   $("#homeBtn", app).addEventListener("click", nav.home);
+  banners.addEventListener("click", (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLElement>("[data-banner-act]")?.dataset.bannerAct;
+    if (act === "reload") nav.reload();
+  });
 
   // ---------- keyboard ----------
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      toast(full ? t("st.full.t") : t(`s.${currentStatus()}`));
+      return;
+    }
     if (e.key === "Escape") {
       if (!dialog.hidden) {
         closeDialog();
@@ -577,8 +631,24 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
 
   // ---------- typing fade ----------
 
-  const unfade = () => screen.classList.remove("typing");
-  cmhost.addEventListener("beforeinput", () => screen.classList.add("typing"));
+  const unfade = () => {
+    clearTimeout(typingTimer);
+    screen.classList.remove("typing");
+  };
+  const canFade = () =>
+    menu.hidden &&
+    dialog.hidden &&
+    !full &&
+    !tooLarge &&
+    navigator.onLine &&
+    wsStatus === "connected";
+
+  cmhost.addEventListener("beforeinput", () => {
+    if (!canFade()) return;
+    screen.classList.add("typing");
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(unfade, 2800);
+  });
   screen.addEventListener("pointermove", unfade);
   screen.addEventListener("pointerdown", unfade);
   bar.addEventListener("focusin", unfade);
@@ -600,6 +670,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     clearTimeout(savingTimer);
     clearTimeout(metaTimer);
     clearTimeout(previewTimer);
+    clearTimeout(typingTimer);
     document.removeEventListener("pointerdown", onDocPointerDown);
     document.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("online", onNet);

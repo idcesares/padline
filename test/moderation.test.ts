@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { getServerByName } from "partyserver";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CLOSE, TEXT_KEY } from "../shared/limits";
 import worker from "../worker/index";
@@ -58,13 +57,11 @@ const report = (body: unknown) =>
     body: JSON.stringify(body),
   });
 
-const room = (slug: string) => getServerByName(env.PadRoom as never, slug) as unknown as Promise<
-  DurableObjectStub<PadRoom>
->;
+const room = (slug: string) => env.PadRoom.getByName(slug);
 
 /** Writes text into a room and runs the save, as a keystroke plus the debounce would. */
 async function typeInto(slug: string, text: string) {
-  const stub = await room(slug);
+  const stub = room(slug);
   await runInDurableObject(stub, async (instance: PadRoom) => {
     instance.document.getText(TEXT_KEY).insert(0, text);
     await instance.onSave();
@@ -163,6 +160,23 @@ describe("admin access", () => {
     expect((await admin("pads", {}, false)).status).toBe(401);
     const shell = await SELF.fetch(`${ORIGIN}/admin`);
     expect(shell.status).toBe(401);
+    const sub = await SELF.fetch(`${ORIGIN}/admin/anything`);
+    expect(sub.status).toBe(401);
+  });
+
+  it("does not fetch JWKS when a token is expired", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(key.jwks));
+    const expired = await signJwt(key, {
+      iss: `https://${TEAM}`,
+      aud: ["test-aud"],
+      exp: Math.floor(Date.now() / 1000) - 60,
+      email: "op@example.com",
+    });
+    const response = await SELF.fetch(`${ORIGIN}/api/admin/pads`, {
+      headers: { "cf-access-jwt-assertion": expired },
+    });
+    expect(response.status).toBe(401);
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("answers 401 for an assertion signed by another key", async () => {
@@ -229,6 +243,10 @@ describe("pad index", () => {
     await new Promise((r) => setTimeout(r, 150));
     response.webSocket!.close();
     expect(await padRow(slug)).toBeNull();
+    const keys = await runInDurableObject(room(slug), async (_i, state) => [
+      ...(await state.storage.list()).keys(),
+    ]);
+    expect(keys).toEqual([]);
   });
 
   it("inserts on the first save and throttles the next to an alarm", async () => {
@@ -238,7 +256,7 @@ describe("pad index", () => {
 
     await typeInto(slug, " two");
     expect((await padRow(slug))?.edits).toBe(1);
-    const stub = await room(slug);
+    const stub = room(slug);
     const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
     expect(alarm).not.toBeNull();
   });
@@ -252,7 +270,7 @@ describe("operator actions", () => {
     const response = await admin(`pads/${slug}/clear`, { method: "POST" });
     expect(response.status).toBe(200);
 
-    const stub = await room(slug);
+    const stub = room(slug);
     const state = await stub.adminExcerpt();
     expect(state.length).toBe(0);
     expect((await padRow(slug))?.status).toBe("emptied");
@@ -260,6 +278,12 @@ describe("operator actions", () => {
       .bind(slug)
       .all();
     expect(log.results).toEqual([{ action: "clear", slug }]);
+
+    // Clear must not schedule a phantom debounced save that bumps edits or status.
+    await new Promise((r) => setTimeout(r, 1200));
+    const after = await padRow(slug);
+    expect(after?.status).toBe("emptied");
+    expect(after?.edits).toBe(1);
   });
 
   it("an emptied pad stays emptied through an index flush until someone writes again", async () => {
@@ -267,12 +291,12 @@ describe("operator actions", () => {
     const slug = uniqueSlug();
     await typeInto(slug, "to be removed");
     await admin(`pads/${slug}/clear`, { method: "POST" });
-    const stub = await room(slug);
-    await runInDurableObject(stub, (instance: PadRoom) => instance.onAlarm());
+    const stub = room(slug);
+    await runInDurableObject(stub, (instance: PadRoom) => instance.alarm());
     expect((await padRow(slug))?.status).toBe("emptied");
 
     await typeInto(slug, "fresh");
-    await runInDurableObject(stub, (instance: PadRoom) => instance.onAlarm());
+    await runInDurableObject(stub, (instance: PadRoom) => instance.alarm());
     expect((await padRow(slug))?.status).toBe("live");
   });
 
@@ -311,7 +335,7 @@ describe("operator actions", () => {
       again.webSocket!.addEventListener("close", (e) => resolve(e as CloseEvent)),
     );
     expect(refused.code).toBe(CLOSE.removed);
-    const stub = await room(slug);
+    const stub = room(slug);
     const kept = await runInDurableObject(stub, (_i, state) => state.storage.get("doc"));
     expect(kept).toBeUndefined();
   });
@@ -440,6 +464,26 @@ describe("admin tab counts and the blocked list", () => {
 
   it("refuses counts without an assertion", async () => {
     expect((await admin("counts", {}, false)).status).toBe(401);
+  });
+  it("uses partial and covering indexes for blocked counts, blocked list and open reports", async () => {
+    const plan = async (sql: string, ...binds: unknown[]) => {
+      const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .bind(...binds)
+        .all<{ detail: string }>();
+      return results.map((r) => r.detail).join(" | ");
+    };
+    expect(await plan("SELECT COUNT(*) FROM pads WHERE status = 'blocked'")).toContain(
+      "pads_blocked",
+    );
+    expect(
+      await plan("SELECT slug FROM pads WHERE status = 'blocked' ORDER BY last_edit DESC LIMIT 50"),
+    ).toContain("pads_blocked");
+    const reportPlan = await plan(
+      "SELECT id, category, note, contact, created FROM reports WHERE slug = ? AND resolved_at IS NULL ORDER BY created DESC LIMIT 20",
+      "demo",
+    );
+    expect(reportPlan).toContain("reports_open");
+    expect(reportPlan).not.toContain("USE TEMP B-TREE FOR ORDER BY");
   });
 });
 

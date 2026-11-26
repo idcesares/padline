@@ -1,7 +1,7 @@
 import { checkSlug, normalizeSlug, randomSlug } from "../shared/slug";
-import { $, esc, icon } from "./dom";
-import { ago, applyI18n, t } from "./i18n";
-import { getRecent } from "./prefs";
+import { $, esc, hostLabel, icon } from "./dom";
+import { ago, applyI18n, ensureLocale, LANG_NAMES, t } from "./i18n";
+import { getLang, getRecent, isLang, LANGS, setLang } from "./prefs";
 
 /** The demo card shows what a live pad looks like; it is static and decorative. */
 const DEMO = `
@@ -22,7 +22,7 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
             <p class="sub" data-i18n="l.sub"></p>
             <form id="addrForm" autocomplete="off" novalidate>
               <div class="addr">
-                <label class="pre" for="slugInput">padline.page/</label>
+                <label class="pre" for="slugInput">${esc(hostLabel())}/</label>
                 <input id="slugInput" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" data-i18n-ph="l.ph" />
                 <button class="btn primary" id="openBtn" type="submit" disabled><span data-i18n="l.open"></span>${icon("arrow")}</button>
               </div>
@@ -42,7 +42,7 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
             <div class="dbody">${DEMO}</div>
           </aside>
         </div>
-        <div class="foot"><p data-i18n="l.note"></p><nav class="fnav"><button class="linklike" type="button" id="reportLink" data-i18n="l.report"></button><button class="linklike" type="button" id="aboutLink" data-i18n="l.about"></button></nav></div>
+        <div class="foot"><p data-i18n="l.note"></p><nav class="fnav"><button class="linklike" type="button" id="reportLink" data-i18n="l.report"></button><button class="linklike" type="button" id="aboutLink" data-i18n="l.about"></button><select class="foot-lang" id="landingLang" data-i18n-aria="m.lang">${LANGS.map((l) => `<option value="${l}" lang="${l}">${LANG_NAMES[l]}</option>`).join("")}</select></nav></div>
       </div>
     </section>`;
 
@@ -52,6 +52,8 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
   const randName = $("#randName", app);
   const recent = $("#recent", app);
   const recentList = $("#recentList", app);
+  const langSel = $<HTMLSelectElement>("#landingLang", app);
+  let disposed = false;
 
   function renderRecent() {
     const items = getRecent().slice(0, 5);
@@ -88,7 +90,7 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
     }
     openBtn.disabled = false;
     if (slug !== raw.trim()) {
-      help.innerHTML = `${esc(t("l.opensas"))} <b>padline.page/${esc(slug)}</b>`;
+      help.innerHTML = `${esc(t("l.opensas"))} <b>${esc(hostLabel())}/${esc(slug)}</b>`;
     } else {
       help.textContent = "";
     }
@@ -96,6 +98,7 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
 
   function fill() {
     applyI18n(app);
+    langSel.value = getLang();
     renderRecent();
     onInput();
   }
@@ -121,9 +124,20 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
     if (b?.dataset.slug) go(b.dataset.slug);
   });
 
-  // Landing has no language switch of its own; follow the browser, refresh
-  // the relative times while the page stays open.
+  langSel.addEventListener("change", () => {
+    const next = langSel.value;
+    if (isLang(next)) {
+      setLang(next);
+      void ensureLocale(next).then(() => {
+        if (!disposed) fill();
+      });
+    }
+  });
+  // Refresh relative times while the landing page stays open.
   const tick = setInterval(renderRecent, 60_000);
   input.focus({ preventScroll: true });
-  return () => clearInterval(tick);
+  return () => {
+    disposed = true;
+    clearInterval(tick);
+  };
 }

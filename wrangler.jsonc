@@ -2,7 +2,11 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "padline",
   "main": "worker/index.ts",
-  "compatibility_date": "2026-07-01",
+  "compatibility_date": "2026-11-01",
+  // Production serves exclusively through the custom domains below, so no
+  // *.workers.dev or preview URL can bypass zone WAF rules or Cloudflare Access.
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "padline.page",
@@ -26,20 +30,21 @@
     // change this.
     "not_found_handling": "none",
     "binding": "ASSETS",
-    // Worker-first for everything except hashed assets: /api, /parties
-    // websockets, crawler OG, admin ops, and the canonical-host redirect all
-    // live in the Worker. /assets/* is excluded so the edge serves it free and
-    // unlimited. Worker-first would make every chunk a billable invocation
-    // (~10x on a cold pad load) and, on the free tier, 429 the entire bundle
-    // once the quota is spent rather than degrading — assets keep serving
-    // through a negative pattern. The accepted cost: a negative pattern never
-    // invokes the Worker, not even on a miss, so a missing chunk gets the
-    // asset router's bare 404 and inherits the immutable /assets/* rule from
-    // public/_headers. A cached empty 404 is survivable; cached HTML was not.
+    // Worker-first for dynamic routes (/api, /parties, crawler OG, /admin,
+    // canonical redirects). Hashed chunks and static root files are excluded so
+    // the edge serves them free and unlimited using the headers in public/_headers.
     // See ADR-0004.
     "run_worker_first": [
       "/*",
-      "!/assets/*"
+      "!/assets/*",
+      "!/favicon.svg",
+      "!/apple-touch-icon.png",
+      "!/og.png",
+      "!/site.webmanifest",
+      "!/robots.txt",
+      "!/sitemap.xml",
+      "!/llms.txt",
+      "!/humans.txt"
     ]
   },
   "durable_objects": {
@@ -67,20 +72,39 @@
     "ACCESS_TEAM_DOMAIN": "idcesares.cloudflareaccess.com",
     "ACCESS_AUD": "4e315e1bafe3dddffed8f37d28c657b7766d4b74942c2c2973fe1479c23c1b7a"
   },
+  // Edge-local rate limit on WebSocket upgrades to /parties/pad-room/* (free
+  // plan; protects against DO-spawning floods without touching /api/report's
+  // no-IP invariant in ADR-0002).
+  "ratelimits": [
+    {
+      "name": "ROOM_CONNECT_LIMIT",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
   "migrations": [
     {
       "tag": "v1",
       "new_sqlite_classes": ["PadRoom"]
     },
     {
-      // Applied migration: its class stays exported as a placeholder
-      // (worker/moderation-ledger.ts) until a deleted_classes migration
-      // removes it.
       "tag": "v2",
       "new_sqlite_classes": ["ModerationLedger"]
+    },
+    {
+      "tag": "v3",
+      "deleted_classes": ["ModerationLedger"]
     }
   ],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
   }
 }

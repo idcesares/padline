@@ -54,6 +54,11 @@ export function setLang(next: Lang): void {
   write("padline:lang", next);
 }
 
+/** Test hook: forget the in-memory language cache so detection runs again. */
+export function resetLangCache(): void {
+  lang = null;
+}
+
 // ---------- theme ----------
 
 export function getTheme(): Theme {

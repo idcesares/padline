@@ -40,7 +40,6 @@ npm run build
 ### Windows notes
 
 - Windows reserves TCP ports 5142 to 5241. The dev server is pinned to `127.0.0.1:8788` in `vite.config.ts` for this reason; do not change it back to a default.
-- `npm install` needs `--legacy-peer-deps` (already set in `.npmrc`) because `y-partyserver` peers `workers-types` v4 against Wrangler's v5.
 - `vite build` and `vitest` can leave orphaned `workerd.exe` processes that lock `dist\padline\.wrangler` and break the next build with `EPERM`. Stop any `workerd` processes and remove `dist` before rebuilding.
 - A stopped dev server can keep holding port 8788; Vite then moves to 8789 and the stale port returns fake 500s. Check the port before trusting a result.
 
@@ -67,7 +66,7 @@ The admin page and report inbox need a D1 database and Cloudflare Access ([ADR-0
    Paste the returned `database_id` into the `d1_databases` entry in `wrangler.jsonc`.
 2. In Cloudflare Zero Trust, create a self-hosted Access application covering `/admin` and `/api/admin/*` on your domain, with a policy that allows only you.
 3. Put the team domain and the application's AUD tag in `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc`, then deploy. Until both are set, the admin page answers `403`.
-4. Check that `workers_dev` is off or also covered by Access, so there is no unprotected `*.workers.dev` path to `/admin`.
+4. `workers_dev` and `preview_urls` are already `false` in `wrangler.jsonc` so there is no unprotected `*.workers.dev` path to `/admin`; if you deploy without a custom domain, cover `*.workers.dev` with Access too.
 5. Add a rate limiting rule on `/api/report` at the edge (see below).
 
 ## Make it yours

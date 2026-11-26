@@ -33,10 +33,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json && vite build",
-    "test": "tsc -p test/tsconfig.json --noEmit && vitest run --max-workers=1 --no-isolate",
+    "test": "tsc -p test/tsconfig.json --noEmit && tsc -p test/dom/tsconfig.json --noEmit && vitest run --max-workers=1 --no-isolate",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy -c dist/padline/wrangler.json",
-    "cf-typegen": "wrangler types",
+    "cf-typegen": "wrangler types --include-runtime=false",
     "db:migrate:local": "wrangler d1 migrations apply padline --local"
   },
   "dependencies": {
@@ -46,11 +46,10 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@lezer/highlight": "^1.2.5",
-    "partyserver": "^0.5.10",
+    "lib0": "^0.2.117",
     "qrcode-generator": "^2.0.4",
     "y-codemirror.next": "^0.3.6",
     "y-indexeddb": "^9.0.12",
-    "y-partyserver": "^2.2.0",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"
   },
@@ -59,6 +58,7 @@
     "@cloudflare/vitest-plugin": "^1.8.4",
     "@cloudflare/workers-types": "^5.20261117.1",
     "@types/node": "^24.19.2",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0",

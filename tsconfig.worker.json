@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["worker", "shared", "vite.config.ts"]
+  "include": ["worker", "shared", "vite.config.ts", "worker-configuration.d.ts"]
 }

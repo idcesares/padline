@@ -6,6 +6,8 @@ export function $<T extends HTMLElement = HTMLElement>(sel: string, root: Parent
   return el;
 }
 
+export const hostLabel = (): string => location.host || "padline.page";
+
 export function esc(s: string): string {
   return s
     .replace(/&/g, "&amp;")

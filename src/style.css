@@ -25,6 +25,7 @@
   --p3: #6d3fd0;
   --p4: #c2255c;
   --p5: #0b6fa8;
+  --demo-badge-ink: #ffffff;
   --shadow: 0 1px 2px rgb(18 21 29 / 0.06), 0 18px 40px -12px rgb(18 21 29 / 0.22);
   --f-ui: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-display: "Bricolage Grotesque", "Geist", system-ui, sans-serif;
@@ -54,6 +55,7 @@
     --p3: #b79cff;
     --p4: #ff7aa8;
     --p5: #5cb8f0;
+    --demo-badge-ink: #0b0f26;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 40px -12px rgb(0 0 0 / 0.6);
     color-scheme: dark;
   }
@@ -80,6 +82,7 @@
   --p3: #b79cff;
   --p4: #ff7aa8;
   --p5: #5cb8f0;
+  --demo-badge-ink: #0b0f26;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 18px 40px -12px rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
@@ -267,6 +270,13 @@ a.btn {
 }
 .status[data-s="offline"] i {
   background: var(--warn);
+}
+.status[data-s="error"] {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.status[data-s="error"] i {
+  background: var(--bad);
 }
 @keyframes pulse {
   50% {
@@ -559,6 +569,10 @@ a.btn {
 .demo .rc i {
   left: 0;
   transform: translateX(-100%);
+  color: var(--demo-badge-ink);
+}
+.demo .av {
+  color: var(--demo-badge-ink);
 }
 @container vp (max-width: 1100px) {
   /* The narrow demo keeps the cursor marks; names would overlap wrapped text. */
@@ -581,7 +595,22 @@ a.btn {
 }
 .fnav {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.foot-lang {
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-2);
+  padding-inline: 7px;
+  font-size: 0.8125rem;
+}
+.foot-lang:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
 }
 @container vp (min-width: 880px) {
   .hero {
@@ -728,8 +757,21 @@ a.btn {
   background: linear-gradient(transparent, var(--paper) 40%);
   pointer-events: none;
 }
+.meta[data-warn="near"] {
+  color: var(--warn);
+  font-weight: 500;
+}
+.meta[data-warn="over"] {
+  color: var(--bad);
+  font-weight: 600;
+}
 .ed.typing .bar {
   opacity: 0;
+}
+@media (pointer: coarse) {
+  .ed.typing .bar {
+    opacity: 0.35;
+  }
 }
 .ed.typing .bar:focus-within {
   opacity: 1;
@@ -1131,6 +1173,17 @@ html[lang="fr"] .menu .seg button {
 }
 .banner div {
   color: var(--ink);
+  flex: 1;
+  min-width: 0;
+}
+.banner .btn.sm {
+  height: 30px;
+  padding-inline: 10px;
+  font-size: 0.8125rem;
+  border-radius: 8px;
+  flex: none;
+  align-self: center;
+  background: var(--paper);
 }
 .banner.warn {
   background: var(--warn-soft);
@@ -1197,6 +1250,10 @@ html[lang="fr"] .menu .seg button {
 }
 .md > :first-child {
   margin-top: 0;
+}
+.md-empty {
+  color: var(--ink-3);
+  font-style: italic;
 }
 .md h1,
 .md h2,
@@ -1511,7 +1568,7 @@ html[lang="fr"] .menu .seg button {
   .detail {
     position: sticky;
     top: 12px;
-    max-height: calc(100cqh - 24px);
+    max-height: calc(100dvh - 24px);
     overflow: auto;
   }
 }
