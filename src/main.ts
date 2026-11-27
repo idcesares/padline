@@ -70,7 +70,7 @@ function render(): void {
     return;
   }
   if (raw === "admin") {
-    document.title = `Admin · ${TITLE}`;
+    document.title = `${t("a.title")} · ${TITLE}`;
     setCanonical("/admin");
     loadView(() => import("./admin"), ({ mountAdmin }) => {
       dispose = mountAdmin(app!, (slug) => navigate(`/${slug}`));

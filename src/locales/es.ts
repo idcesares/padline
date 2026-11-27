@@ -109,7 +109,12 @@ const table: Table = {
   "r.done.t": "Denuncia recibida",
   "r.done.b":
     "Gracias. Un operador revisa las denuncias a mano. No indicamos si un bloc existe ni qué se decidió.",
-  "a.title": "Admin",
+  "a.title": "Moderación",
+  "a.index": "Índice de blocs",
+  "a.detail": "Detalles del bloc",
+  "a.excerpt": "Extracto del bloc",
+  "a.filters": "Filtros de blocs",
+  "a.loadError": "No se pudo cargar. Prueba a actualizar.",
   "a.tag": "Detrás de Cloudflare Access",
   "a.f.recent": "Recientes",
   "a.f.largest": "Más grandes",

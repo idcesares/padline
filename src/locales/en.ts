@@ -110,7 +110,12 @@ export const en = {
   "r.done.t": "Report received",
   "r.done.b":
     "Thanks. An operator reviews reports by hand. We do not say whether a pad exists or what was decided.",
-  "a.title": "Admin",
+  "a.title": "Moderation",
+  "a.index": "Pad index",
+  "a.detail": "Pad details",
+  "a.excerpt": "Pad excerpt",
+  "a.filters": "Pad filters",
+  "a.loadError": "Could not load. Try refreshing.",
   "a.tag": "Behind Cloudflare Access",
   "a.f.recent": "Recent",
   "a.f.largest": "Largest",

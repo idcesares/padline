@@ -1,6 +1,7 @@
+import "./admin.css";
 import { MAX_DOC_BYTES } from "../shared/limits";
 import { ADMIN_FILTERS, ADMIN_LIST_LIMIT, type AdminFilter, CATEGORIES } from "../shared/moderation";
-import { $, esc, hostLabel } from "./dom";
+import { $, esc, hostLabel, icon } from "./dom";
 import { ago, applyI18n, formatDateTime, t } from "./i18n";
 
 // The operator's page (ADR-0002). Loaded on demand, so visitors never download
@@ -27,8 +28,8 @@ type Verb = "clear" | "block" | "dismiss";
 
 const ICON_REFRESH =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>';
-const ICON_COPY =
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+const ICON_SEARCH =
+  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/></svg>';
 
 const fmtSize = (bytes: number | null): string => {
   if (bytes === null) return "-";
@@ -58,31 +59,53 @@ const capLabel = (size: number): string => {
 
 export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () => void {
   app.innerHTML = `
-    <section class="screen">
+    <main class="screen admin-screen">
       <div class="admin">
-        <div class="ahead"><h2 data-i18n="a.title"></h2><span class="tag" data-i18n="a.tag"></span>
-          <div class="seg" id="aSeg">${ADMIN_FILTERS.map(
-            (f) => `<button type="button" data-af="${f}" aria-pressed="false"></button>`,
-          ).join("")}</div>
-          <input type="search" id="aSearch" maxlength="64" data-i18n-ph="a.search" data-i18n-aria="a.search">
-          <button type="button" class="iconbtn" id="aRefresh" data-i18n-aria="a.refresh" data-i18n-title="a.refresh">${ICON_REFRESH}</button>
-        </div>
+        <header class="ahead">
+          <div class="ahead-title">
+            <a class="wordmark" href="/">Padline<span class="caret" aria-hidden="true"></span></a>
+            <h1 data-i18n="a.title"></h1>
+          </div>
+          <div class="ahead-tools">
+            <span class="access-label" data-i18n="a.tag"></span>
+            <button type="button" class="btn line" id="aRefresh">${ICON_REFRESH}<span data-i18n="a.refresh"></span></button>
+          </div>
+        </header>
         <p class="help err" id="aErr" role="alert"></p>
         <p class="help ok" id="aOk" role="status"></p>
-        <div class="acols">
-          <div class="acol">
-            <div class="tablewrap" id="aWrap"><table><thead><tr><th data-i18n="a.col.pad"></th><th class="hide-s" data-i18n="a.col.size"></th><th data-i18n="a.col.last"></th><th class="hide-s" data-i18n="a.col.edits"></th></tr></thead><tbody id="aBody"></tbody></table></div>
-            <div class="tfoot"><span id="aCount"></span><span class="hide-s" data-i18n="a.kbd"></span></div>
-          </div>
-          <aside class="detail" id="aDetail" aria-live="polite"></aside>
+        <div class="admin-workspace">
+          <section class="admin-panel pad-index" aria-labelledby="aIndexTitle">
+            <div class="index-tools">
+              <div class="index-head">
+                <h2 class="panel-title" id="aIndexTitle" data-i18n="a.index"></h2>
+                <label class="pad-search">${ICON_SEARCH}<input type="search" id="aSearch" maxlength="64" data-i18n-ph="a.search" data-i18n-aria="a.search"></label>
+              </div>
+              <div class="seg" id="aSeg" role="group" data-i18n-aria="a.filters">${ADMIN_FILTERS.map(
+                (f) => `<button type="button" data-af="${f}" aria-pressed="false"></button>`,
+              ).join("")}</div>
+            </div>
+            <div class="tablewrap" id="aWrap">
+              <table aria-labelledby="aIndexTitle" aria-describedby="aKeys"><thead><tr>
+                <th scope="col" data-i18n="a.col.pad"></th>
+                <th scope="col" class="hide-s" data-i18n="a.col.size"></th>
+                <th scope="col" data-i18n="a.col.last"></th>
+                <th scope="col" class="hide-s" data-i18n="a.col.edits"></th>
+              </tr></thead><tbody id="aBody"></tbody></table>
+            </div>
+            <div class="tfoot"><span id="aCount" role="status"></span><span class="hide-s" id="aKeys" data-i18n="a.kbd"></span></div>
+          </section>
+          <section class="admin-panel pad-detail" aria-labelledby="aDetailTitle">
+            <div class="panel-head"><h2 class="panel-title" id="aDetailTitle" data-i18n="a.detail"></h2></div>
+            <div class="detail" id="aDetail" tabindex="-1" aria-live="polite"></div>
+          </section>
+          <section class="admin-panel action-log" aria-labelledby="aLogTitle">
+            <div class="panel-head"><h2 class="panel-title" id="aLogTitle" data-i18n="a.log"></h2></div>
+            <ul class="log" id="aLog"><li class="empty" data-i18n="a.loading"></li></ul>
+          </section>
         </div>
-        <div><div class="eyebrow" style="margin-bottom:8px" data-i18n="a.log"></div><ul class="log" id="aLog"></ul></div>
       </div>
-    </section>`;
+    </main>`;
   applyI18n(app);
-  app.querySelectorAll<HTMLElement>("[data-i18n-title]").forEach((el) => {
-    el.title = t(el.dataset.i18nTitle!);
-  });
 
   const body = $("#aBody", app);
   const wrap = $("#aWrap", app);
@@ -100,6 +123,7 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
   let pending: "clear" | "block" | null = null;
   /** null until the first answer, so the page can say it is loading. */
   let rows: PadRow[] | null = null;
+  let rowsFailed = false;
   let detail: Detail | null = null;
   /** The detail request failed: stop saying "Loading…"; the error line says why. */
   let detailFailed = false;
@@ -153,12 +177,13 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     const hadFocus = refocus || body.contains(document.activeElement);
     renderTabs();
     if (rows === null) {
-      body.innerHTML = `<tr><td colspan="4" class="empty">${esc(t("a.loading"))}</td></tr>`;
-      wrap.setAttribute("aria-busy", "true");
+      body.innerHTML = `<tr><td colspan="4" class="empty">${esc(t(rowsFailed ? "a.loadError" : "a.loading"))}</td></tr>`;
+      wrap.setAttribute("aria-busy", String(!rowsFailed));
       countEl.textContent = "";
       return;
     }
     wrap.removeAttribute("aria-busy");
+    const tabStop = rows.find((p) => p.slug === selected) ?? rows[0];
     body.innerHTML =
       rows
         .map((p) => {
@@ -167,29 +192,28 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
               ? `<span class="badge blk">${esc(t("a.blocked"))}</span>`
               : p.status === "emptied"
                 ? `<span class="badge emp">${esc(t("a.emptied"))}</span>`
-                : p.reports
-                  ? `<span class="badge rep">${esc(t("a.nreports", { n: String(p.reports) }))}</span>`
-                  : "";
+                : "";
+          const reportBadge = p.reports
+            ? `<span class="badge rep">${esc(t("a.nreports", { n: String(p.reports) }))}</span>`
+            : "";
           const sel = p.slug === selected;
-          return `<tr data-slug="${esc(p.slug)}" data-sel="${sel}"><td><button class="rowbtn" type="button"${sel ? ' aria-current="true"' : ""}>${esc(p.slug)}</button>${badge}</td><td class="hide-s"><span class="sz">${fmtSize(p.size)}</span>${meter(p.size)}</td><td>${when(p.last_edit)}</td><td class="hide-s">${p.edits ?? "-"}</td></tr>`;
+          return `<tr data-slug="${esc(p.slug)}" data-sel="${sel}"><td><div class="pad-cell"><button class="rowbtn" type="button"${sel ? ' aria-current="true"' : ""}${p === tabStop ? "" : ' tabindex="-1"'}>${esc(p.slug)}</button>${badge}${reportBadge}</div></td><td class="hide-s"><span class="sz">${fmtSize(p.size)}</span>${meter(p.size)}</td><td>${when(p.last_edit)}</td><td class="hide-s">${p.edits ?? "-"}</td></tr>`;
         })
         .join("") || `<tr><td colspan="4" class="empty">${esc(t("a.none"))}</td></tr>`;
     countEl.textContent = rows.length
       ? t(rows.length >= ADMIN_LIST_LIMIT ? "a.shownCap" : "a.shown", { n: String(rows.length) })
       : "";
-    if (hadFocus && selected) body.querySelector<HTMLElement>(`tr[data-sel="true"] .rowbtn`)?.focus();
+    if (hadFocus) (body.querySelector<HTMLElement>(".rowbtn:not([tabindex])") ?? search).focus();
   }
 
   function renderDetail() {
     if (!selected) {
-      detailEl.innerHTML = `<p class="muted" style="margin:0">${esc(t("a.select"))}</p>`;
+      detailEl.innerHTML = `<div class="detail-empty">${icon("eye", 22)}<p>${esc(t("a.select"))}</p></div>`;
       return;
     }
-    const head = `<div class="dhead"><h3>${esc(hostLabel())}/${esc(selected)}</h3><button class="iconbtn" type="button" data-a="copy" aria-label="${esc(t("a.copy"))}" title="${esc(t("a.copy"))}">${ICON_COPY}</button></div>`;
+    const head = `<div class="dhead"><h3><span>${esc(hostLabel())}/</span>${esc(selected)}</h3><button class="btn line copy-address" type="button" data-a="copy" aria-label="${esc(t("a.copy"))}" title="${esc(t("a.copy"))}">${icon("copy", 16)}</button></div>`;
     if (detail === null) {
-      detailEl.innerHTML = detailFailed
-        ? head
-        : `${head}<p class="muted" style="margin:0">${esc(t("a.loading"))}</p>`;
+      detailEl.innerHTML = `${head}<p class="muted">${esc(t(detailFailed ? "a.loadError" : "a.loading"))}</p>`;
       return;
     }
     const pad = detail.pad;
@@ -200,7 +224,7 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
       const blk = pending === "block";
       confirm = `<div class="confirm"><p>${esc(t(blk ? "a.confirm.block" : "a.confirm.clear"))}</p>${
         blk
-          ? `<label style="font-size:.8125rem;color:var(--ink-2)">${esc(t("a.cat"))} <select id="blkCat">${CATEGORIES.map((c) => `<option value="${c}">${esc(t(`cat.${c}`))}</option>`).join("")}</select></label>`
+          ? `<label>${esc(t("a.cat"))}<select id="blkCat">${CATEGORIES.map((c) => `<option value="${c}">${esc(t(`cat.${c}`))}</option>`).join("")}</select></label>`
           : ""
       }<div class="acts"><button class="btn line" type="button" data-a="cancel">${esc(t("a.cancel"))}</button><button class="btn danger" type="button" data-a="confirm">${esc(t(blk ? "a.blockPad" : "a.clear"))}</button></div></div>`;
     }
@@ -220,27 +244,34 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
       (size !== null && status !== "blocked"
         ? `<div class="capbar">${meter(size, true)}<span>${esc(capLabel(size))}</span></div>`
         : "") +
-      `<div class="excerpt">${text && status !== "blocked" ? esc(text).replace(/\n/g, "<br>") : `<i>${esc(t("a.noText"))}</i>`}</div>` +
       (reports.length
-        ? `<div><div class="eyebrow" style="margin-bottom:8px">${esc(t("a.reports"))}</div><ul class="rlist">${reports
+        ? `<div class="detail-section"><h4 class="eyebrow">${esc(t("a.reports"))}</h4><ul class="rlist">${reports
             .map(
               (r) =>
                 `<li><span><b>${esc(catLabel(r.category))}</b>${r.note ? ` · ${esc(r.note)}` : ""}${r.contact ? ` · ${esc(r.contact)}` : ""}</span><span class="when">${when(r.created)}</span></li>`,
             )
             .join("")}</ul></div>`
         : "") +
+      `<div class="detail-section"><h4 class="eyebrow">${esc(t("a.excerpt"))}</h4><div class="excerpt">${text && status !== "blocked" ? esc(text) : `<i>${esc(t("a.noText"))}</i>`}</div></div>` +
       (confirm ||
-        `<div class="acts"><button class="btn line" type="button" data-a="open">${esc(t("a.open"))}</button><button class="btn line" type="button" data-a="clear"${status !== "live" ? " disabled" : ""}>${esc(t("a.clear"))}</button><button class="btn danger" type="button" data-a="block"${status === "blocked" ? " disabled" : ""}>${esc(t("a.block"))}</button>${reports.length ? `<button class="btn line" type="button" data-a="dismiss">${esc(t("a.dismiss"))}</button>` : ""}</div>`);
+        `<div class="acts detail-actions"><button class="btn primary" type="button" data-a="open">${esc(t("a.open"))}</button>${reports.length ? `<button class="btn line" type="button" data-a="dismiss">${esc(t("a.dismiss"))}</button>` : ""}<button class="btn line" type="button" data-a="clear"${status !== "live" ? " disabled" : ""}>${esc(t("a.clear"))}</button><button class="btn danger" type="button" data-a="block"${status === "blocked" ? " disabled" : ""}>${esc(t("a.block"))}</button></div>`);
   }
 
   async function loadLog() {
-    const { actions } = await api<{ actions: LogRow[] }>("actions");
+    let actions: LogRow[];
+    try {
+      ({ actions } = await api<{ actions: LogRow[] }>("actions"));
+    } catch (e) {
+      if (disposed) return;
+      logEl.innerHTML = `<li class="empty">${esc(t("a.loadError"))}</li>`;
+      throw e;
+    }
     if (disposed) return;
     logEl.innerHTML =
       actions
         .map(
           (x) =>
-            `<li><time datetime="${new Date(x.at).toISOString()}">${esc(formatDateTime(x.at))}</time><span class="act ${esc(x.action)}">${esc(t(`a.act.${x.action}`))}</span><button class="slugbtn" type="button" data-pick="${esc(x.slug)}">${esc(x.slug)}</button>${x.category ? `<span>${esc(catLabel(x.category))}</span>` : ""}</li>`,
+            `<li><div class="log-pad"><button class="slugbtn" type="button" data-pick="${esc(x.slug)}">${esc(x.slug)}</button><time datetime="${new Date(x.at).toISOString()}">${esc(formatDateTime(x.at))}</time></div><div class="log-action"><span class="act ${esc(x.action)}">${esc(t(`a.act.${x.action}`))}</span>${x.category ? `<span>${esc(catLabel(x.category))}</span>` : ""}</div></li>`,
         )
         .join("") || `<li class="empty">${esc(t("a.logNone"))}</li>`;
   }
@@ -256,11 +287,18 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     const q = search.value.trim().toLowerCase();
     // A slower, older answer must not overwrite a newer one.
     const seq = ++rowsSeq;
+    if (rowsFailed) {
+      rowsFailed = false;
+      renderRows();
+    }
     let res: { pads: PadRow[] };
     try {
       res = await api<{ pads: PadRow[] }>(`pads?filter=${filter}&q=${encodeURIComponent(q)}`);
     } catch (e) {
       if (disposed || seq !== rowsSeq) return; // an older request's failure is not news
+      rows = null;
+      rowsFailed = true;
+      renderRows();
       throw e;
     }
     if (disposed || seq !== rowsSeq) return;
@@ -310,10 +348,15 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     }
   }
 
-  const stacked = () => detailEl.offsetTop >= wrap.offsetTop + wrap.offsetHeight - 2;
+  const stacked = () => detailEl.getBoundingClientRect().left < wrap.getBoundingClientRect().right;
+
+  function revealDetail() {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    detailEl.parentElement?.scrollIntoView({ block: "start", behavior: calm ? "instant" : "smooth" });
+  }
 
   /** `soon` waits a beat, so holding an arrow key does not ask the room for every row it passes. */
-  function select(slug: string, opts: { soon?: boolean; reveal?: boolean } = {}) {
+  function select(slug: string, opts: { soon?: boolean; reveal?: boolean; focusDetail?: boolean } = {}) {
     selected = slug;
     pending = null;
     detail = null;
@@ -322,10 +365,15 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     renderRows(opts.soon);
     renderDetail();
     clearTimeout(detailTimer);
-    detailTimer = setTimeout(() => void loadDetail().catch(fail), opts.soon ? 150 : 0);
-    if (opts.reveal && stacked()) {
-      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      detailEl.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+    const reveal = opts.reveal && stacked();
+    detailTimer = setTimeout(async () => {
+      await loadDetail().catch(fail);
+      // The loaded panel can extend the page past the loading state's scroll limit.
+      if (reveal && !disposed && selected === slug && stacked()) revealDetail();
+    }, opts.soon ? 150 : 0);
+    if (reveal) {
+      if (opts.focusDetail) detailEl.focus({ preventScroll: true });
+      revealDetail();
     }
   }
 
@@ -346,12 +394,19 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
   });
   body.addEventListener("click", (e) => {
     const slug = (e.target as HTMLElement).closest<HTMLElement>("tr[data-slug]")?.dataset.slug;
-    if (slug) select(slug, { reveal: true });
+    if (slug) select(slug, { reveal: true, focusDetail: e.detail === 0 });
   });
   logEl.addEventListener("click", (e) => {
     const slug = (e.target as HTMLElement).closest<HTMLElement>("[data-pick]")?.dataset.pick;
-    if (slug) select(slug, { reveal: true });
+    if (slug) select(slug, { reveal: true, focusDetail: e.detail === 0 });
   });
+
+  function cancelConfirm() {
+    const action = pending;
+    pending = null;
+    renderDetail();
+    detailEl.querySelector<HTMLElement>(`[data-a="${action}"]`)?.focus();
+  }
 
   detailEl.addEventListener("click", async (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>("[data-a]")?.dataset.a;
@@ -369,11 +424,11 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     if (a === "clear" || a === "block") {
       pending = a;
       renderDetail();
+      $(a === "block" ? "#blkCat" : '[data-a="cancel"]', detailEl).focus();
       return;
     }
     if (a === "cancel") {
-      pending = null;
-      renderDetail();
+      cancelConfirm();
       return;
     }
     const slug = selected;
@@ -405,8 +460,7 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
     if (e.key === "Escape" && pending) {
-      pending = null;
-      renderDetail();
+      cancelConfirm();
       return;
     }
     if (typing) return;
@@ -420,7 +474,8 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     const inList = (e.target as HTMLElement).closest("tbody") !== null;
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && inList && !pending && rows?.length) {
       e.preventDefault();
-      const i = rows.findIndex((p) => p.slug === selected);
+      const focused = (e.target as HTMLElement).closest<HTMLElement>("tr[data-slug]")?.dataset.slug;
+      const i = rows.findIndex((p) => p.slug === focused);
       const next =
         i < 0
           ? e.key === "ArrowDown"

@@ -109,7 +109,12 @@ const table: Table = {
   "r.done.t": "Signalement reçu",
   "r.done.b":
     "Merci. Un opérateur examine les signalements à la main. Nous n'indiquons ni si un bloc existe ni ce qui a été décidé.",
-  "a.title": "Admin",
+  "a.title": "Modération",
+  "a.index": "Index des blocs",
+  "a.detail": "Détails du bloc",
+  "a.excerpt": "Extrait du bloc",
+  "a.filters": "Filtres des blocs",
+  "a.loadError": "Échec du chargement. Essaie d’actualiser.",
   "a.tag": "Derrière Cloudflare Access",
   "a.f.recent": "Récents",
   "a.f.largest": "Plus gros",

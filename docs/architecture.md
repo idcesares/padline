@@ -34,7 +34,7 @@ flowchart LR
 | `src/preview.ts` | Markdown preview: the editor's Lezer parse rendered with DOM calls and `textContent` only, never as HTML. |
 | `src/about.ts` | The static About page at `/about`. |
 | `src/report.ts` | The public report form at `/report`. |
-| `src/admin.ts` | The operator page at `/admin`, loaded as a separate chunk. |
+| `src/admin.ts`, `src/admin.css` | The moderation workspace at `/admin`, loaded with its own styles on demand. |
 | `src/notice.ts` | Full-screen states: reserved or invalid address, busy, removed. |
 | `src/prefs.ts` | Theme, language, identity and recent pads, in localStorage. |
 | `src/i18n.ts` | Lazy locale loader and formatting helpers; `src/locales/en.ts` defines the keys and `src/locales/{pt,es,fr,de,it}.ts` are typed against it and loaded on demand ([ADR-0005](adr/0005-interface-languages.md)). |
@@ -68,6 +68,13 @@ A block is a record under the `blocked` key. The room refuses new connections to
 ### Pad index and admin
 
 After the first non-empty save the room writes one row to the D1 `pads` table (slug, size, created, last edit, edit count), then at most once a minute, with an alarm to flush the last change. The index never holds content. The admin page, behind Cloudflare Access, lists pads from D1 and asks the room for a short excerpt. Clear and block go to the room first; the Worker then writes the `actions` row and the report updates in one D1 batch. A visitor's report goes to `reports` and answers the same way whether or not the pad exists.
+
+The moderation workspace groups pad filters and search with the index, shows
+reports above the live excerpt in the pad details, and gives the action log
+its own panel. On wide screens the details stay beside the index and log. On
+narrow screens selecting a pad brings its details into view. Use `/` for
+search, the arrow keys to move within the index, and Esc to cancel a confirmation.
+The admin screen in the design mockup shows the earlier layout.
 
 ## Storage
 

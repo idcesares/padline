@@ -109,7 +109,12 @@ const table: Table = {
   "r.done.t": "Meldung erhalten",
   "r.done.b":
     "Danke. Ein Betreiber prüft Meldungen von Hand. Wir sagen nicht, ob ein Pad existiert oder was entschieden wurde.",
-  "a.title": "Admin",
+  "a.title": "Moderation",
+  "a.index": "Pad-Index",
+  "a.detail": "Pad-Details",
+  "a.excerpt": "Pad-Auszug",
+  "a.filters": "Pad-Filter",
+  "a.loadError": "Laden fehlgeschlagen. Versuche zu aktualisieren.",
   "a.tag": "Hinter Cloudflare Access",
   "a.f.recent": "Neueste",
   "a.f.largest": "Größte",
