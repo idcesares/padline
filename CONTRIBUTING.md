@@ -32,9 +32,23 @@ The product invariants in `CONTEXT.md` (URL-first, no friction, public by design
    npm test          # slug unit tests and Workers-runtime integration tests
    npm run build     # typecheck and build must pass
    ```
-   Room behavior belongs under `test/`; those tests run against the real Workers runtime, Durable Object storage and WebSocket implementation. There is no browser test suite yet, so check UI changes against the mockup by eye.
+   Room behavior belongs under `test/`. Those tests run against the Workers runtime, Durable Object storage and WebSockets. Check visual changes against the mockup by eye.
 4. **Document.** A non-obvious decision gets an ADR (next number, same format). A new domain term goes in `CONTEXT.md`. Changed behavior, endpoint, setting or limit updates the page that describes it (see the table in [`docs/README.md`](docs/README.md)).
 5. **Open a PR** that says what and why. Commits follow `type: summary` (`feat:`, `fix:`, `docs:`, `chore:`).
+
+## Browser smoke tests
+
+```sh
+npx playwright install chromium
+npm run build
+npm run test:browser
+```
+
+On Linux, use `npx playwright install --with-deps chromium` to install system
+dependencies too. Each run starts the built app on a loopback port and applies
+the D1 migrations to temporary local storage. The moderation flow uses the
+localhost-only admin bypass. CI runs the tests, build and Chromium smoke suite
+on pull requests and pushes to `main`.
 
 ## What makes a good contribution
 

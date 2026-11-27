@@ -59,8 +59,9 @@ npm test          # slug unit tests and Workers-runtime integration tests
 npm run build     # typecheck and build
 ```
 
-There is no browser test suite yet. Say so rather than implying coverage, and
-check UI changes against `docs/design/mockup.html` by eye.
+Run `npm run test:browser` after the build for changes to editor sync, public
+reports or moderation. See [CONTRIBUTING.md](CONTRIBUTING.md) for Chromium setup.
+Check visual changes against `docs/design/mockup.html` by eye.
 
 ## Known machine quirks (Windows dev)
 

@@ -97,4 +97,13 @@ The admin screen in the design mockup shows the earlier layout.
 
 ## Tests
 
-`npm test` runs two Vitest projects: `workers` in `workerd` against the real hibernating Durable Object and D1 (`test/slug.test.ts`, `test/route-loader.test.ts`, `test/access.test.ts`, `test/moderation.test.ts`, `test/worker.test.ts`), and `dom` in `happy-dom` (`test/dom/preview.test.ts` including XSS/protocol safety, `test/dom/qr.test.ts`, and `test/dom/prefs-i18n.test.ts`). There is still no full browser E2E suite.
+`npm test` runs a Workers-runtime suite against Durable Objects and D1 and a
+`happy-dom` suite for client modules. The moderation tests cover a D1 batch
+failure after a block and check that retrying repairs the index, resolves the
+reports and adds one action.
+
+`npm run test:browser` drives the built app in Chromium against an isolated
+local Worker, Durable Objects and migrated D1. It covers offline editing and
+reconnect across browser contexts, plus the report-to-block flow. The Worker
+tests exercise Access JWT verification. The browser suite uses the localhost
+admin bypass. See [Contributing](../CONTRIBUTING.md#browser-smoke-tests).

@@ -4,7 +4,8 @@ What is known to be unfinished or unchecked. Remove an item when it is done.
 
 ## Manual checks still pending
 
-There is no browser test suite. Check against [the mockup](design/mockup.html) by eye.
+Browser smoke tests cover editor reconnect and the report-to-block flow.
+Check visual changes against [the mockup](design/mockup.html) by eye.
 
 Checked 2026-11-01 in the in-app browser against the local dev server (PT, desktop and phone widths; no Playwright run):
 
@@ -46,7 +47,7 @@ Stays inside the ADR-0002 cap: counts and a fifth list filter, no cases, exports
 
 ## Known gaps
 
-- There is no full browser E2E suite (DOM unit tests in `test/dom/` now cover `src/preview.ts`, `src/qr.ts`, `src/prefs.ts`, and `src/i18n.ts`).
+- The browser smoke suite uses the localhost admin bypass. Signing in through production Cloudflare Access is a separate manual check.
 - The preview shows single line breaks as breaks, unlike strict Markdown. Deliberate.
 - On mobile the preview is one toggle button, not the mockup's segmented control.
 

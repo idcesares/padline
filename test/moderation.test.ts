@@ -378,6 +378,51 @@ describe("operator actions", () => {
     expect(log.results).toEqual([{ action: "block" }]);
   });
 
+  it("repairs the index and logs one block when a retry follows a failed D1 batch", async () => {
+    serveJwks();
+    const slug = uniqueSlug();
+    await typeInto(slug, "reported text");
+    expect((await report({ slug, category: "scam" })).status).toBe(200);
+
+    // Abort at the last statement so the real D1 batch must roll back its earlier writes.
+    await env.DB.prepare(`CREATE TRIGGER fail_block_log BEFORE INSERT ON actions
+      WHEN NEW.slug = '${slug}' AND NEW.action = 'block'
+      BEGIN SELECT RAISE(ABORT, 'test block log failure'); END`).run();
+    const block = (category: string) =>
+      admin(`pads/${slug}/block`, { method: "POST", body: JSON.stringify({ category }) });
+    try {
+      expect((await block("scam")).status).toBe(503);
+    } finally {
+      await env.DB.prepare("DROP TRIGGER fail_block_log").run();
+    }
+
+    const publicStatus = () => SELF.fetch(`${ORIGIN}/parties/pad-room/${slug}?op=status`);
+    const originalStatus = await (await publicStatus()).json();
+    expect(originalStatus).toEqual({ removed: { category: "scam", at: expect.any(Number) } });
+    const detail = () => admin(`pads/${slug}`);
+    expect(await (await detail()).json()).toMatchObject({
+      pad: { status: "live" },
+      reports: [expect.objectContaining({ category: "scam" })],
+    });
+    const actions = async () => {
+      const log = await (await admin("actions")).json<{ actions: Array<{ slug: string }> }>();
+      return log.actions.filter((action) => action.slug === slug);
+    };
+    expect(await actions()).toEqual([]);
+
+    expect((await block("spam")).status).toBe(200);
+    expect((await block("spam")).status).toBe(409);
+    expect(await (await publicStatus()).json()).toEqual(originalStatus);
+    expect(await (await detail()).json()).toMatchObject({
+      pad: { status: "blocked", size: 0 },
+      reports: [],
+      excerpt: null,
+    });
+    expect(await actions()).toEqual([
+      expect.objectContaining({ action: "block", slug, category: "scam" }),
+    ]);
+  });
+
   it("clear on a slug the index has never seen is a 404 and logs nothing", async () => {
     serveJwks();
     const slug = uniqueSlug();
