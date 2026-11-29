@@ -38,6 +38,7 @@ While you type, the top bar fades out of the way. Move the pointer or press into
 Select **Share** to see the full address and copy the link. Clicking the address in the top bar also copies it, even when the address is shortened to fit the screen. Anyone with the link can edit.
 
 If copying is unavailable, the Share dialog opens with the address selected so you can copy it yourself.
+In a short window, scroll inside Share to reach the QR code or inside More to reach the language picker. Escape closes either and returns focus to its button.
 
 ## Download
 
@@ -55,7 +56,7 @@ Every pad you open is cached on your device. If you lose the connection, keep ty
 
 | Limit | Value | What you see |
 | --- | --- | --- |
-| Pad size | about 1 MB | A "pad is full" banner for everyone; the pad stops saving until you delete text. |
+| Pad size | about 1 MB | A "pad is full" banner with a full meter for everyone. The pad stops saving until you delete text. |
 | People on one pad | about 50 | A "this pad is busy" notice with a retry button. |
 | Address length | 64 characters | The landing page shows what the address becomes. |
 
@@ -64,6 +65,7 @@ The exact numbers are in [Configuration and limits](reference/configuration.md).
 ## When a pad is removed
 
 If the site's operator blocks an address, opening it shows a "removed" notice with a category and a date. The pad's text is gone.
+Keyboard focus starts at the notice heading. Tab moves to the first action.
 
 ## Reporting a pad
 

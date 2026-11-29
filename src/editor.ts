@@ -83,7 +83,12 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
         <button class="btn primary" type="button" id="shBtn" data-i18n-aria="e.share">${icon("share")}<span class="lbl" data-i18n="e.share"></span></button>
         <button class="icon" type="button" id="moreBtn" aria-controls="menu" aria-expanded="false" data-i18n-aria="e.more">${icon("more")}</button>
       </header>
-      <div class="banners" id="banners" hidden></div>
+      <div class="banners" id="banners" hidden>
+        <div class="banner warn" id="offlineBanner" hidden>${icon("alert")}<div><b data-i18n="st.offline.t"></b><span data-i18n="st.offline.b"></span></div></div>
+        <div class="banner bad" id="tooLargeBanner" hidden>${icon("alert")}<div><b data-i18n="st.tooLarge.t"></b><span data-i18n="st.tooLarge.b"></span></div><button class="btn line sm" id="retryEdit" type="button" data-i18n="st.retry"></button></div>
+        <div class="banner bad limit" id="fullBanner" hidden>${icon("alert")}<div><b data-i18n="st.full.t"></b><span data-i18n="st.full.b"></span></div></div>
+      </div>
+      <div class="sr-only" id="limitStatus" role="status"></div>
       <div class="panes" id="panes">
         <div class="pane" id="pane">
           <div class="cmhost" id="cmhost"></div>
@@ -100,11 +105,11 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
         <div class="row"><span data-i18n="m.theme"></span><div class="seg" id="thSeg"><button type="button" data-th="system" data-i18n="th.system"></button><button type="button" data-th="light" data-i18n="th.light"></button><button type="button" data-th="dark" data-i18n="th.dark"></button></div></div>
         <div class="row"><span data-i18n="m.lang"></span><select class="lgsel" id="lgSel" data-i18n-aria="m.lang">${LANGS.map((l) => `<option value="${l}" lang="${l}">${LANG_NAMES[l]}</option>`).join("")}</select></div>
       </div>
-      <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="shT" hidden>
+      <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="shT" aria-describedby="shDesc" hidden>
         <button class="icon x" type="button" id="dlgClose" data-i18n-aria="sh.done">${icon("close")}</button>
         <h2 id="shT" data-i18n="sh.title"></h2>
-        <p class="sub" data-i18n="sh.sub"></p>
-        <div class="urlrow"><input id="shUrl" type="text" readonly value="${esc(url)}" data-i18n-aria="sh.title"><button class="btn primary" type="button" id="shCopy">${icon("copy")}<span id="shCopyT"></span></button></div>
+        <p class="sub" id="shDesc" data-i18n="sh.sub"></p>
+        <div class="urlrow"><input id="shUrl" type="text" readonly value="${esc(url)}" data-i18n-aria="r.pad"><button class="btn primary" type="button" id="shCopy">${icon("copy")}<span id="shCopyT"></span></button></div>
         <div class="qr"><div class="tile" id="qrTile"></div><p data-i18n="sh.scan"></p></div>
       </div>
       <div class="toast" id="toast" role="status" hidden></div>
@@ -113,6 +118,10 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   const screen = $("#edScreen", app);
   const bar = $("#bar", app);
   const banners = $("#banners", app);
+  const offlineBanner = $("#offlineBanner", app);
+  const tooLargeBanner = $("#tooLargeBanner", app);
+  const fullBanner = $("#fullBanner", app);
+  const limitStatus = $("#limitStatus", app);
   const prevPane = $("#prevPane", app);
   const mdEl = $("#md", app);
   const pvBtn = $<HTMLButtonElement>("#pvBtn", app);
@@ -164,30 +173,22 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   function renderStatus() {
     const s = currentStatus();
     statusEl.dataset.s = s;
-    statusText.textContent = t(`s.${s}`);
+    const label = t(`s.${s}`);
+    if (statusText.textContent !== label) statusText.textContent = label;
     if (s === "offline" || s === "reconnecting" || s === "error" || full) {
       screen.classList.remove("typing");
       clearTimeout(typingTimer);
     }
     const showOffline = s === "offline";
-    const parts: string[] = [];
-    if (showOffline) {
-      parts.push(
-        `<div class="banner warn">${icon("alert")}<div><b>${esc(t("st.offline.t"))}</b>${esc(t("st.offline.b"))}</div></div>`,
-      );
-    }
-    if (tooLarge) {
-      parts.push(
-        `<div class="banner bad">${icon("alert")}<div><b>${esc(t("st.tooLarge.t"))}</b>${esc(t("st.tooLarge.b"))}</div><button class="btn line sm" type="button" data-banner-act="reload">${esc(t("st.retry"))}</button></div>`,
-      );
-    }
-    if (full) {
-      parts.push(
-        `<div class="banner bad">${icon("alert")}<div><b>${esc(t("st.full.t"))}</b>${esc(t("st.full.b"))}</div></div>`,
-      );
-    }
-    banners.innerHTML = parts.join("");
-    banners.hidden = parts.length === 0;
+    offlineBanner.hidden = !showOffline;
+    tooLargeBanner.hidden = !tooLarge;
+    fullBanner.hidden = !full;
+    banners.hidden = !showOffline && !tooLarge && !full;
+
+    // Keep the live region mounted and only announce when the warning changes.
+    const limit = tooLarge ? "st.tooLarge" : full ? "st.full" : null;
+    const warning = limit ? `${t(`${limit}.t`)}. ${t(`${limit}.b`)}` : "";
+    if (limitStatus.textContent !== warning) limitStatus.textContent = warning;
   }
 
   function markSaving() {
@@ -535,7 +536,8 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     scrim.hidden = false;
     inertTargets.forEach((el) => el.setAttribute("inert", ""));
     const input = $<HTMLInputElement>("#shUrl", app);
-    input.focus();
+    dialog.scrollTop = 0;
+    input.focus({ preventScroll: true });
     input.select();
     void drawQr();
   }
@@ -591,10 +593,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   });
 
   $("#homeBtn", app).addEventListener("click", nav.home);
-  banners.addEventListener("click", (e) => {
-    const act = (e.target as HTMLElement).closest<HTMLElement>("[data-banner-act]")?.dataset.bannerAct;
-    if (act === "reload") nav.reload();
-  });
+  $("#retryEdit", app).addEventListener("click", nav.reload);
 
   // ---------- keyboard ----------
 

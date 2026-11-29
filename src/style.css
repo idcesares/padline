@@ -134,6 +134,14 @@ button {
   stroke-linejoin: round;
   flex: none;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 #app {
   container: vp / inline-size;
@@ -644,12 +652,13 @@ a.btn {
 
 /* ---------- editor ---------- */
 .ed {
+  --bar-height: 58px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .bar {
-  height: 58px;
+  height: var(--bar-height);
   flex: none;
   display: flex;
   align-items: center;
@@ -714,9 +723,11 @@ a.btn {
   display: grid;
   gap: 8px;
   padding: 10px 14px 0;
+  max-height: 50%;
   max-width: 48rem;
   width: 100%;
   margin-inline: auto;
+  overflow-y: auto;
 }
 .panes {
   flex: 1;
@@ -881,7 +892,7 @@ a.btn {
   position: absolute;
   inset: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--ink) 40%, transparent);
+  background: rgb(0 0 0 / 42%);
   animation: fade 0.18s;
 }
 @keyframes fade {
@@ -896,6 +907,10 @@ a.btn {
   top: 50%;
   transform: translate(-50%, -50%);
   width: min(430px, calc(100% - 32px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 22px;
@@ -977,6 +992,7 @@ a.btn {
     left: 0;
     transform: none;
     width: 100%;
+    max-height: calc(100% - 8px);
     border-radius: 22px 22px 0 0;
     border-bottom: 0;
     padding-bottom: max(22px, env(safe-area-inset-bottom, 0px));
@@ -993,8 +1009,12 @@ a.btn {
   position: absolute;
   z-index: 25;
   right: 12px;
-  top: 54px;
+  top: calc(var(--bar-height) - 4px);
   width: min(272px, calc(100% - 24px));
+  max-height: calc(100% - var(--bar-height) - 4px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -1155,7 +1175,8 @@ html[lang="fr"] .menu .seg button {
 
 /* ---------- states ---------- */
 .banner {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;
   align-items: flex-start;
   padding: 12px 14px;
@@ -1173,15 +1194,12 @@ html[lang="fr"] .menu .seg button {
 }
 .banner div {
   color: var(--ink);
-  flex: 1;
-  min-width: 0;
 }
 .banner .btn.sm {
   height: 30px;
   padding-inline: 10px;
   font-size: 0.8125rem;
   border-radius: 8px;
-  flex: none;
   align-self: center;
   background: var(--paper);
 }
@@ -1193,9 +1211,27 @@ html[lang="fr"] .menu .seg button {
   background: var(--bad-soft);
   color: var(--bad);
 }
+.banner.limit div::after {
+  content: "";
+  display: block;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: var(--bad);
+}
 .banner.info {
   background: var(--accent-soft);
   color: var(--accent);
+}
+@container vp (max-width: 380px) {
+  .banner {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .banner .btn.sm {
+    grid-column: 2;
+    justify-self: start;
+    height: 44px;
+  }
 }
 .stage {
   min-height: 100%;
@@ -1214,6 +1250,9 @@ html[lang="fr"] .menu .seg button {
   letter-spacing: -0.03em;
   margin: 0 0 10px;
   text-wrap: balance;
+}
+.notice h1[tabindex="-1"]:focus {
+  outline: none;
 }
 .notice p {
   margin: 0 0 16px;

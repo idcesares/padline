@@ -46,6 +46,7 @@ test("two devices converge and save after an offline edit", async ({ page, brows
     if (!disconnect) throw new Error("The second browser did not connect to the room.");
     await disconnect();
     await expect(status(other)).toHaveText("Offline");
+    await expect(other.getByText(/Changes stay on this device/)).toBeVisible();
     await offlinePad.press("End");
     await offlinePad.pressSequentially(" offline edit");
     await expect.poll(() => padText(offlinePad)).toBe("Shared offline edit");
@@ -58,6 +59,7 @@ test("two devices converge and save after an offline edit", async ({ page, brows
     await expect.poll(() => padText(offlinePad)).toBe("Shared offline edit");
     await expect(status(page)).toHaveText("Saved");
     await expect(status(other)).toHaveText("Saved");
+    await expect(other.getByText(/Changes stay on this device/)).toBeHidden();
   } finally {
     await otherContext.close();
   }
@@ -91,6 +93,43 @@ test("a public report reaches moderation and blocking removes the pad", async ({
   await expect(logEntry).toContainText("spam");
 
   await page.goto(`/${slug}`);
-  await expect(page.getByRole("heading", { name: "This pad was removed" })).toBeVisible();
-  await expect(page.getByText(/content policy \(spam\)/)).toBeVisible();
+  const notice = page.getByRole("heading", { name: "This pad was removed" });
+  await expect(notice).toBeFocused();
+  await expect(notice).toHaveAccessibleDescription(/content policy \(spam\)/);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Back to start" })).toBeFocused();
+});
+
+test("share and menu controls remain reachable in short windows", async ({ page }) => {
+  await page.goto(`/${newSlug()}`);
+  const share = page.getByRole("button", { name: "Share" });
+  const more = page.getByRole("button", { name: "More" });
+  const dialog = page.getByRole("dialog", { name: "Share this pad" });
+  const address = dialog.getByRole("textbox", { name: "Pad address" });
+  const close = dialog.getByRole("button", { name: "Done" });
+  const language = page.getByRole("combobox", { name: "Language" });
+
+  for (const viewport of [{ width: 568, height: 250 }, { width: 740, height: 300 }]) {
+    await page.setViewportSize(viewport);
+    await share.click();
+    await expect(dialog).toHaveAccessibleDescription("Anyone with the address can read and edit.");
+    await expect(address).toBeFocused();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Shift+Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.getByRole("button", { name: "Copy link" })).toBeFocused();
+    const code = dialog.getByRole("img", { name: /^QR code for/ });
+    await code.scrollIntoViewIfNeeded();
+    await expect(code).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(share).toBeFocused();
+
+    await more.click();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+    await expect(language).toBeFocused();
+    await expect(language).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+  }
 });

@@ -17,9 +17,9 @@ export function renderNotice(
       <div class="stage">
         <div><span class="wordmark">padline<span class="caret" aria-hidden="true"></span></span></div>
         <div class="notice">
-          <h1>${esc(opts.title)}</h1>
+          <h1 tabindex="-1" aria-describedby="notice-body">${esc(opts.title)}</h1>
           ${opts.slugline ? `<p class="slugline">${esc(opts.slugline)}</p>` : ""}
-          <p>${esc(opts.body)}</p>
+          <p id="notice-body">${esc(opts.body)}</p>
           <div class="acts">
             ${opts.actions
               .map(
@@ -36,5 +36,5 @@ export function renderNotice(
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-i]");
     if (b) opts.actions[Number(b.dataset.i)]?.run();
   });
-  $<HTMLButtonElement>(".acts button", app).focus({ preventScroll: true });
+  $(".notice h1", app).focus();
 }

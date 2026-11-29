@@ -16,9 +16,14 @@ Checked 2026-11-01 in the in-app browser against the local dev server (PT, deskt
 
 Still open:
 
-- Screen reader pass (only the ARIA markup was inspected, nothing was announced).
-- The remaining theme and size combinations from the mockup.
-- Not exercised in EN: the blocked/removed, pad-full, offline and server-error states (they need server-side setup). Their strings exist in both tables.
+- A screen-reader pass with spoken output. The Chromium checks cover keyboard focus, dialog names and descriptions, and the text exposed by live regions.
+
+Responsive and state checks against the built app:
+
+- Landing, About, Report and Markdown preview fit at 320px, 390px, 768px, 1024px and 1440px in both themes.
+- Share and More fit in light and dark from 320px to 1440px, including 568×250 and 740×300. At short heights, both panels scroll internally.
+- The moderation table and pad detail with a real local report fit at 320px, 768px and 1440px in both themes and all six languages. This covered layout with data. Native-language review remains open.
+- The browser suite exercises English offline editing and public removal against the local Worker. Browser fixtures also covered the full-pad and oversized-edit warnings, a report endpoint returning HTTP 500, and an editor chunk that fails to load.
 
 Also checked 2026-11-01:
 
