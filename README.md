@@ -1,78 +1,67 @@
 # Padline
 
-**Open an address, type, and everyone on it sees it live.** A modern [Dontpad](http://dontpad.com): no account, no setup.
+**A shared notepad for whatever you're working on together.** Open an address, start typing, and everyone with the link sees your edits live. No account needed.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Deployed on Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+[**Open Padline**](https://padline.page/) · [User guide](docs/user-guide.md) · [Run your own](docs/self-hosting.md) · [Contribute](CONTRIBUTING.md)
 
-**Live at [padline.page](https://padline.page).**
+[![Padline showing a shared sprint-notes pad with colored collaborator cursors](public/og.png)](https://padline.page/)
 
-Pads are public by design: anyone who knows an address can read and edit it. Use Padline for notes, lists and drafts you are happy to share, not for secrets.
+## Try it with someone
 
-## Features
+1. [Open Padline](https://padline.page/) and pick an address or generate a random one.
+2. Type a note, then use **Share** to copy the link or show its QR code.
+3. Have someone open the link and type alongside you. You can also open it in a second tab to see how syncing works.
 
-- **URL-first.** `padline.page/anything-you-like` is the pad. Nothing is stored until the first keystroke.
-- **Live.** Simultaneous edits merge without conflicts (Yjs). Presence shows who is on the pad.
-- **Plain text with Markdown highlighting.** CodeMirror 6, fast on a phone.
-- **Offline-safe.** Every visited pad is cached on the device; a dropped connection loses nothing and merges on reconnect.
-- **Not trapped.** Download any pad as `.md` or `.txt`.
-- **Light, dark and system themes**, in English, Portuguese, Spanish, French, German and Italian.
-- **Lean moderation.** A public report form, and an operator page behind Cloudflare Access to empty or block a pad. No content is copied anywhere ([ADR-0002](docs/adr/0002-lean-moderation.md)).
+Use it for meeting notes, workshop brainstorms, trip checklists, or a draft you're writing with a friend.
 
-## How it works
+> **Pads are public.** Anyone who knows the address can read and edit the pad. Keep passwords, personal data, and confidential notes elsewhere.
 
-One Cloudflare Worker serves the static assets and a small HTTP surface. Each pad is one SQLite-backed Durable Object (a "room") that holds the live connections and the pad's document.
+## What you can do
 
-```mermaid
-flowchart LR
-    B["Browser<br/>CodeMirror + Yjs"] -->|"WebSocket (sync + presence)"| W[Cloudflare Worker]
-    W --> R["Durable Object per pad<br/>(y-partyserver room)"]
-    B <-->|offline cache| IDB[(IndexedDB)]
-```
+- **Write together in real time.** See who's in the pad and follow their colored cursors.
+- **Preview Markdown.** Switch between plain-text editing and a formatted preview. Download your notes as `.md` or `.txt`.
+- **Keep typing when the connection drops.** Your device caches pads you've opened, and edits merge when you reconnect.
+- **Make it comfortable to read.** Use light, dark, or system theme in English, Português, Español, Français, Deutsch, or Italiano.
 
-**Stack:** TypeScript · Vite · CodeMirror 6 · Yjs · y-codemirror.next · y-indexeddb · Cloudflare Workers · Durable Objects · y-partyserver.
+Padline was inspired by [Dontpad](https://dontpad.com/). An address is ready to open right away, and an empty pad is saved after you start typing.
 
-## Quickstart
+## Run locally
+
+Requires Node.js 24 LTS and npm.
 
 ```sh
 git clone https://github.com/idcesares/padline.git
 cd padline
-npm install
-npm run dev        # http://127.0.0.1:8788
+npm ci
+npm run dev
 ```
 
-Open `http://127.0.0.1:8788/my-first-pad` in two tabs and type in one.
+Open [a local pad](http://127.0.0.1:8788/my-first-pad) in two tabs and type in one. Run `npm test` and `npm run build` to verify changes.
 
-## Deploy your own
+For a Cloudflare deployment, configure your domain and moderation before opening the instance to the public. Follow the [self-hosting guide](docs/self-hosting.md).
 
-```sh
-npx wrangler login
-npm run deploy
-```
+## How it works
 
-Padline runs on the Cloudflare free tier. Point `wrangler.jsonc` at your own domain first; the steps are in [Self-hosting](docs/self-hosting.md). Whoever runs a public instance is responsible for what it hosts.
-
-## Documentation
-
-| | |
+| Layer | Role |
 | --- | --- |
-| [User guide](docs/user-guide.md) | Using pads: addresses, sharing, download, limits |
-| [Self-hosting](docs/self-hosting.md) | Run locally, deploy, make it yours, troubleshoot |
-| [Architecture](docs/architecture.md) | Modules, flows, storage, tests |
-| [Reference](docs/reference/) | [HTTP and WebSocket](docs/reference/http-api.md) · [Configuration and limits](docs/reference/configuration.md) |
-| [ADRs](docs/adr/) · [CONTEXT.md](CONTEXT.md) | Why each decision was made · the domain vocabulary |
-| [Design spec](docs/design/mockup.html) | The approved clickable mockup |
+| Browser | CodeMirror 6 edits a Yjs document. IndexedDB caches it locally, and a WebSocket syncs text and presence. |
+| Cloudflare Worker | Serves the Vite app and HTTP routes, and sends each WebSocket to the room for that pad. |
+| Durable Object | Each pad has one `PadRoom` that handles live connections and persists the document in SQLite. |
 
-## Contributing
+Moderation uses a public report form and an operator page protected by Cloudflare Access. Moderation records contain metadata only. See [ADR-0002](docs/adr/0002-lean-moderation.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see [SECURITY.md](SECURITY.md).
+## Contribute
 
-## How this is built
+Read the [contribution guide](CONTRIBUTING.md) for setup, tests, and pull requests. Read the [security policy](SECURITY.md) to report a vulnerability.
 
-Padline is written by AI coding agents under human product direction. Product decisions, architecture and trade-offs are human-owned and human-reviewed; the agents do implementation, refactoring and tests against specs written for them. [`docs/adr/`](docs/adr/) records every non-obvious decision, and [`AGENTS.md`](AGENTS.md) is the working contract the agents follow.
+| Start here | What you'll find |
+| --- | --- |
+| [Agent instructions](AGENTS.md) | Repository conventions, guardrails, and verification commands |
+| [Domain context](CONTEXT.md) · [ADRs](docs/adr/) | The vocabulary and decisions behind Padline |
+| [Architecture](docs/architecture.md) | Module paths, sync and storage flows, and tests |
+| [HTTP and WebSocket reference](docs/reference/http-api.md) · [Configuration and limits](docs/reference/configuration.md) | Routes, protocol, settings, and limits |
+| [Design mockup](docs/design/mockup.html) | The approved interactive design reference |
 
-This describes how the software is written, not how it runs. Padline ships no AI features and makes no model calls; pad content never goes to a model.
-
-## License & author
+Padline is built with AI coding agents under human product direction and review. The running app makes no model calls, and pad content stays out of AI models.
 
 [MIT](LICENSE) © [Isaac D'Césares](https://github.com/idcesares).
