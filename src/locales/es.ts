@@ -27,7 +27,6 @@ const table: Table = {
     "Los blocs son públicos. Quien conozca la dirección puede leerlo y editarlo, y el operador puede ver todos los blocs.",
   "e.share": "Compartir",
   "e.preview": "Vista previa",
-  "e.edit": "Editar",
   "e.more": "Más",
   "e.home": "Volver al inicio",
   "e.copyLink": "Copiar enlace",
@@ -72,8 +71,6 @@ const table: Table = {
   "st.removed.b":
     "Incumplía la política de contenido. Si crees que es un error, contacta con el operador.",
   "st.removed.cat": "Incumplía la política de contenido ({cat}) el {date}.",
-  "st.error.t": "Algo ha fallado por nuestra parte",
-  "st.error.b": "Tu texto está a salvo en este dispositivo. Vuelve a intentarlo en un momento.",
   "st.retry": "Reintentar",
   "cat.spam": "spam",
   "cat.scam": "estafa",

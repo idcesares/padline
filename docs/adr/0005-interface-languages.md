@@ -13,9 +13,12 @@ dependency.
 
 - Six languages, all left-to-right: English, Portuguese (Brazil), Spanish,
   French, German, Italian. The list is `LANGS` in `src/prefs.ts`.
-- English is the source table. Every other table is typed against its keys, so
-  a missing or extra key fails `tsc` (`npm run build`). There is no runtime
-  parity test: the test project has no DOM, and the type check is stricter.
+- English is the source table (`src/locales/en.ts`). Every other table is typed
+  against its keys, and `t(key, vars)` typechecks both the key and its `{var}`
+  placeholders against `en`, so a missing/unknown key or mismatched placeholder
+  fails `tsc` (`npm run build` and `npm test`). `test/dom/prefs-i18n.test.ts`
+  also verifies cross-locale placeholder parity, HTML `data-i18n*` attributes,
+  and unused keys.
 - First visit: the first entry of `navigator.languages` whose base language is
   supported, else English. A stored choice wins; an unknown stored value is
   ignored.
