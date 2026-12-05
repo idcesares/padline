@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
-import { MSG_PAD_FULL, MSG_PAD_SAVED, TEXT_KEY } from "../../shared/limits";
+import { CLOSE, MSG_PAD_FULL, MSG_PAD_SAVED, TEXT_KEY } from "../../shared/limits";
+import {
+  encodeCustomMessage,
+  KEEPALIVE_PING,
+  KEEPALIVE_PONG,
+  MESSAGE_AWARENESS,
+  MESSAGE_QUERY_AWARENESS,
+  MESSAGE_SYNC,
+} from "../../shared/protocol";
 import { PadSyncProvider } from "../../src/sync";
 
 class FakeWebSocket extends EventTarget {
@@ -102,27 +110,27 @@ describe("PadSyncProvider", () => {
     const serverDoc = new Y.Doc();
     serverDoc.getText(TEXT_KEY).insert(0, "hello");
     const step2 = encoding.createEncoder();
-    encoding.writeVarUint(step2, 0);
+    encoding.writeVarUint(step2, MESSAGE_SYNC);
     syncProtocol.writeSyncStep2(step2, serverDoc);
     ws.receive(encoding.toUint8Array(step2));
     expect(doc.getText(TEXT_KEY).toString()).toBe("hello");
     expect(isSynced).toBe(true);
 
     // Custom messages and pong keepalives.
-    ws.receive(`__YPS:${MSG_PAD_FULL}`);
-    ws.receive(`__YPS:${MSG_PAD_SAVED}`);
-    ws.receive("pong");
+    ws.receive(encodeCustomMessage(MSG_PAD_FULL));
+    ws.receive(encodeCustomMessage(MSG_PAD_SAVED));
+    ws.receive(KEEPALIVE_PONG);
     expect(custom).toEqual([MSG_PAD_FULL, MSG_PAD_SAVED]);
 
-    // Server sends QueryAwareness (type 3) after hibernation -> client replies with awareness frame.
+    // Server sends QueryAwareness after hibernation -> client replies with awareness frame.
     const sentBefore = ws.sent.length;
     const query = encoding.createEncoder();
-    encoding.writeVarUint(query, 3);
+    encoding.writeVarUint(query, MESSAGE_QUERY_AWARENESS);
     ws.receive(encoding.toUint8Array(query));
     expect(ws.sent.length).toBe(sentBefore + 1);
     const reply = ws.sent[ws.sent.length - 1] as Uint8Array;
     const dec = decoding.createDecoder(reply);
-    expect(decoding.readVarUint(dec)).toBe(1);
+    expect(decoding.readVarUint(dec)).toBe(MESSAGE_AWARENESS);
 
     provider.destroy();
   });
@@ -158,14 +166,14 @@ describe("PadSyncProvider", () => {
 
     // Receive remote presence so we can verify it clears on disconnect.
     const awFrame = encoding.createEncoder();
-    encoding.writeVarUint(awFrame, 1);
+    encoding.writeVarUint(awFrame, MESSAGE_AWARENESS);
     encoding.writeVarUint8Array(awFrame, encodeAwarenessUpdate(remoteAw, [remoteDoc.clientID]));
     ws1.receive(encoding.toUint8Array(awFrame));
     expect(awareness.getStates().has(remoteDoc.clientID)).toBe(true);
 
-    // Advance to ping interval -> sends "ping".
+    // Advance to ping interval -> sends keepalive ping.
     vi.advanceTimersByTime(1000);
-    expect(ws1.sent).toContain("ping");
+    expect(ws1.sent).toContain(KEEPALIVE_PING);
 
     // No "pong" arrives -> pong watchdog closes socket (4000), clears remote awareness, and schedules reconnect.
     vi.advanceTimersByTime(500);
@@ -183,5 +191,65 @@ describe("PadSyncProvider", () => {
 
     remoteAw.destroy();
     provider.destroy();
+  });
+
+  it("never reconnects on terminal room close codes even when onClose is async", () => {
+    for (const code of Object.values(CLOSE)) {
+      FakeWebSocket.instances = [];
+      const doc = new Y.Doc();
+      const awareness = new Awareness(doc);
+
+      const provider = new PadSyncProvider(
+        "removed-pad",
+        doc,
+        awareness,
+        {
+          onClose: () => {
+            // Mirrors editor.ts showRemoved(): async cleanup before leave().
+            void Promise.resolve().then(() => provider.destroy());
+          },
+        },
+        {
+          url: "wss://padline.page/parties/pad-room/removed-pad",
+          WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+          disableBroadcastChannel: true,
+        },
+      );
+
+      const ws = FakeWebSocket.instances[0];
+      ws.open();
+      ws.close(code, "terminal");
+      vi.advanceTimersByTime(10_000);
+
+      expect(FakeWebSocket.instances, `close code ${code} must not reconnect`).toHaveLength(1);
+      provider.destroy();
+    }
+  });
+
+  it("does not emit disconnected status after onClose destroys the provider", () => {
+    const doc = new Y.Doc();
+    const awareness = new Awareness(doc);
+    const statuses: string[] = [];
+
+    const provider = new PadSyncProvider(
+      "busy-pad",
+      doc,
+      awareness,
+      {
+        onStatus: (s) => statuses.push(s),
+        onClose: () => provider.destroy(),
+      },
+      {
+        url: "wss://padline.page/parties/pad-room/busy-pad",
+        WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+        disableBroadcastChannel: true,
+      },
+    );
+
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    ws.close(CLOSE.busy, "pad-busy");
+
+    expect(statuses).toEqual(["connecting", "connected"]);
   });
 });

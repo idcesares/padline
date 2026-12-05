@@ -383,6 +383,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     } catch {
       /* the notice matters more than the cleanup */
     }
+    if (!screen.isConnected) return;
     leave();
     let body = t("st.removed.b");
     try {
@@ -395,6 +396,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     } catch {
       /* keep the generic text */
     }
+    if (!screen.isConnected) return;
     renderNotice(app, {
       title: t("st.removed.t"),
       slugline: `${hostLabel()}/${slug}`,
@@ -674,8 +676,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     document.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("online", onNet);
     window.removeEventListener("offline", onNet);
-    // partysocket reconnects on its own, so stop it before anything else.
-    provider.disconnect();
     provider.destroy();
     view.destroy();
     void idb.destroy();
