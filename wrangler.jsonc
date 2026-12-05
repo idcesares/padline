@@ -22,18 +22,9 @@
     }
   ],
   "assets": {
-    // "none", not "single-page-application". This is the setting that keeps a
-    // missing hashed chunk from being answered with index.html at 200 — which
-    // public/_headers would then stamp immutable for a year, leaving clients
-    // caching HTML as JavaScript after a deploy (ADR-0004). Page routes get no
-    // implicit shell either, so worker/index.ts serves it explicitly. Do not
-    // change this.
+    // Enforced by test/delivery.test.ts (ADR-0004).
     "not_found_handling": "none",
     "binding": "ASSETS",
-    // Worker-first for dynamic routes (/api, /parties, crawler OG, /admin,
-    // canonical redirects). Hashed chunks and static root files are excluded so
-    // the edge serves them free and unlimited using the headers in public/_headers.
-    // See ADR-0004.
     "run_worker_first": [
       "/*",
       "!/assets/*",

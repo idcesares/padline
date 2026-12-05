@@ -118,18 +118,22 @@ function csp(hostname: string): string {
 
 // One year, no `preload`: preloading is effectively irreversible. Safe for
 // includeSubDomains because every padline.page host is an HTTPS custom domain.
-const HSTS = "max-age=31536000; includeSubDomains";
+export const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+} as const;
 
 function withSecurityHeaders(response: Response, hostname: string): Response {
   const res = new Response(response.body, response);
-  res.headers.set("x-content-type-options", "nosniff");
-  res.headers.set("referrer-policy", "no-referrer");
+  res.headers.set("x-content-type-options", SECURITY_HEADERS["x-content-type-options"]);
+  res.headers.set("referrer-policy", SECURITY_HEADERS["referrer-policy"]);
   // CSP and HSTS are production-only: Vite dev injects inline scripts, and a
   // year of forced HTTPS must never pin against localhost.
   const isDev = hostname === "localhost" || hostname === "127.0.0.1";
   if (!isDev) {
     res.headers.set("content-security-policy", csp(hostname));
-    res.headers.set("strict-transport-security", HSTS);
+    res.headers.set("strict-transport-security", SECURITY_HEADERS["strict-transport-security"]);
   }
   return res;
 }
