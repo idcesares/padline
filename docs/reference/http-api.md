@@ -87,7 +87,7 @@ Invalid or reserved slugs are closed with `4400` directly by the Worker before t
 
 #### Custom messages
 
-Sent by the room as y-partyserver custom messages:
+Sent by the room as `__YPS:`-prefixed custom text messages (`shared/protocol.ts`):
 
 | Message | When |
 | --- | --- |

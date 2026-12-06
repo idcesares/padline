@@ -20,8 +20,9 @@ says so in one line. There is no privacy promise and no access control.
 - **Editor:** CodeMirror 6, plain text with Markdown highlighting, bound to Yjs
   with y-codemirror.next. A Markdown preview toggle (split on desktop, tab on
   phone) is planned.
-- **Sync and storage:** Yjs, y-indexeddb as the local cache, y-partyserver on a
-  SQLite-backed Durable Object per pad, WebSocket hibernation. The room owns the
+- **Sync and storage:** Yjs, y-indexeddb as the local cache, and a SQLite-backed
+  Durable Object per pad with WebSocket hibernation (originally y-partyserver,
+  later replaced by native `PadRoom` and `PadSyncProvider`). The room owns the
   persisted state.
 - **Host:** Cloudflare only. One Worker serves the WebSocket, the small HTTP
   surface and the static assets. One `wrangler deploy`.

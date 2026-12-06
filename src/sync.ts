@@ -8,11 +8,16 @@ import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import type * as Y from "yjs";
-
-const MESSAGE_SYNC = 0;
-const MESSAGE_AWARENESS = 1;
-const MESSAGE_QUERY_AWARENESS = 3;
-const CUSTOM_PREFIX = "__YPS:";
+import {
+  decodeCustomMessage,
+  disableAwarenessTimer,
+  isTerminalCloseCode,
+  KEEPALIVE_PING,
+  KEEPALIVE_PONG,
+  MESSAGE_AWARENESS,
+  MESSAGE_QUERY_AWARENESS,
+  MESSAGE_SYNC,
+} from "../shared/protocol";
 
 const PING_INTERVAL_MS = 25_000;
 const PONG_TIMEOUT_MS = 10_000;
@@ -48,6 +53,7 @@ export class PadSyncProvider {
   private ws: WebSocket | null = null;
   private bc: BroadcastChannel | null = null;
   private shouldConnect = true;
+  private destroyed = false;
   private synced = false;
   private attempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,9 +77,7 @@ export class PadSyncProvider {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     this.url = options.url ?? `${proto}://${location.host}/parties/pad-room/${encodeURIComponent(slug)}`;
 
-    // Room tracks socket lifecycle directly; disable y-protocols' 30s awareness timer.
-    const check = (awareness as unknown as { _checkInterval?: ReturnType<typeof setInterval> })._checkInterval;
-    if (check !== undefined) clearInterval(check);
+    disableAwarenessTimer(awareness);
 
     this.doc.on("update", this.onDocUpdate);
     this.awareness.on("update", this.onAwarenessUpdate);
@@ -151,10 +155,9 @@ export class PadSyncProvider {
       this.clearPongTimer();
 
       if (typeof event.data === "string") {
-        if (event.data === "pong") return;
-        if (event.data.startsWith(CUSTOM_PREFIX)) {
-          this.callbacks.onCustomMessage?.(event.data.slice(CUSTOM_PREFIX.length));
-        }
+        if (event.data === KEEPALIVE_PONG) return;
+        const custom = decodeCustomMessage(event.data);
+        if (custom !== null) this.callbacks.onCustomMessage?.(custom);
         return;
       }
 
@@ -177,10 +180,15 @@ export class PadSyncProvider {
       this.setSynced(false);
       this.clearRemoteAwareness();
 
-      // Notify caller before scheduling reconnect so terminal close codes
-      // (4404 removed, 1013 busy, 4400 invalid, 1009 tooLarge) can call disconnect().
+      if (isTerminalCloseCode(event.code)) {
+        this.shouldConnect = false;
+        this.clearReconnectTimer();
+      }
+
       this.callbacks.onClose?.(event);
-      this.callbacks.onStatus?.("disconnected");
+      if (!this.destroyed) {
+        this.callbacks.onStatus?.("disconnected");
+      }
 
       if (this.shouldConnect) {
         const exp = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** this.attempts++);
@@ -234,7 +242,7 @@ export class PadSyncProvider {
   }
 
   private sendWs(ws: WebSocket | null, payload: string | Uint8Array): void {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== this.WS.OPEN) return;
     try {
       ws.send(typeof payload === "string" ? payload : (payload as Uint8Array<ArrayBuffer>));
     } catch {
@@ -268,9 +276,9 @@ export class PadSyncProvider {
   }
 
   private sendPing(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.ws || this.ws.readyState !== this.WS.OPEN) return;
     if (this.pongTimer !== null) return;
-    this.sendWs(this.ws, "ping");
+    this.sendWs(this.ws, KEEPALIVE_PING);
     const target = this.ws;
     this.pongTimer = setTimeout(() => {
       this.pongTimer = null;
@@ -339,7 +347,7 @@ export class PadSyncProvider {
     if (this.ws === null) {
       this.attempts = 0;
       this.openSocket();
-    } else if (this.ws.readyState === WebSocket.OPEN) {
+    } else if (this.ws.readyState === this.WS.OPEN) {
       this.sendPing();
     }
   };
@@ -349,10 +357,13 @@ export class PadSyncProvider {
   };
 
   disconnect(): void {
+    const hadTransport = this.ws !== null || this.bc !== null;
     this.shouldConnect = false;
     this.clearReconnectTimer();
     this.stopHeartbeat();
-    this.broadcast(this.encodeAwareness([this.doc.clientID], new Map()));
+    if (hadTransport) {
+      this.broadcast(this.encodeAwareness([this.doc.clientID], new Map()));
+    }
     if (this.bc) {
       this.bc.close();
       this.bc = null;
@@ -369,6 +380,7 @@ export class PadSyncProvider {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.disconnect();
     this.doc.off("update", this.onDocUpdate);
     this.awareness.off("update", this.onAwarenessUpdate);

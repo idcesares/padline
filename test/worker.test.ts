@@ -15,15 +15,19 @@ import {
   MSG_PAD_SAVED,
   TEXT_KEY,
 } from "../shared/limits";
+import {
+  encodeCustomMessage,
+  KEEPALIVE_PING,
+  KEEPALIVE_PONG,
+  MESSAGE_AWARENESS,
+  MESSAGE_SYNC,
+} from "../shared/protocol";
 import type { PadRoom } from "../worker/pad-room";
 
 const roomUrl = (slug: string, query = "") =>
   `https://padline.test/parties/pad-room/${slug}${query}`;
 
 const uniqueSlug = () => `t-${crypto.randomUUID().slice(0, 8)}`;
-
-const MESSAGE_SYNC = 0;
-const MESSAGE_AWARENESS = 1;
 
 async function toBytes(data: unknown): Promise<Uint8Array | null> {
   if (data instanceof ArrayBuffer) return new Uint8Array(data);
@@ -90,8 +94,8 @@ describe("room connections", () => {
   it("keeps a valid slug connected and responds to ping auto-response", async () => {
     const { ws, closed, messages } = await connect(uniqueSlug());
     expect(await closed).toBeNull();
-    ws.send("ping");
-    await waitUntil(() => messages.includes("pong"));
+    ws.send(KEEPALIVE_PING);
+    await waitUntil(() => messages.includes(KEEPALIVE_PONG));
     ws.close();
   });
 
@@ -264,7 +268,7 @@ describe("document size limits", () => {
     // Write ~1.1 MiB -> should trigger pad-full immediately without waiting for debounce.
     const chunk200k = "x".repeat(200 * 1024);
     for (let i = 0; i < 6; i++) sendChunk(chunk200k);
-    await waitUntil(() => client.messages.includes(`__YPS:${MSG_PAD_FULL}`));
+    await waitUntil(() => client.messages.includes(encodeCustomMessage(MSG_PAD_FULL)));
     const overCapFlag = await runInDurableObject(stub, (_i, state) =>
       state.storage.get<boolean>("docOverCap"),
     );
@@ -276,8 +280,8 @@ describe("document size limits", () => {
     client.ws.send(encodeYjsUpdate(Y.encodeStateAsUpdate(doc, svDel)));
     await waitUntil(async () => (await stub.adminExcerpt()).length === 100);
     await runInDurableObject(stub, (instance: PadRoom) => instance.onSave());
-    await waitUntil(() => client.messages.includes(`__YPS:${MSG_PAD_OK}`));
-    expect(client.messages).toContain(`__YPS:${MSG_PAD_SAVED}`);
+    await waitUntil(() => client.messages.includes(encodeCustomMessage(MSG_PAD_OK)));
+    expect(client.messages).toContain(encodeCustomMessage(MSG_PAD_SAVED));
 
     // Now push past HARD_CAP_BYTES (2 MiB) synchronously without calling onSave().
     for (let i = 0; i < 11; i++) sendChunk(chunk200k);

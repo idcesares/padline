@@ -20,6 +20,7 @@ flowchart LR
 | --- | --- |
 | `shared/slug.ts` | Normalize and validate slugs, the reserved list, random slugs. Used by client and Worker. |
 | `shared/limits.ts` | Every limit, close code and custom message, in one module. |
+| `shared/protocol.ts` | Shared room wire frame types, custom message framing, keepalives, terminal close codes, and awareness timer helper. |
 | `worker/index.ts` | Entry. Host redirect, `/parties` routing, `/api/health`, crawler previews, security headers, the HTML shell. |
 | `worker/pad-room.ts` | `PadRoom`: connections, the Yjs document, persistence, limits, block enforcement, `?op=status`. |
 | `worker/moderation.ts` | `/api/report` and the operator API under `/api/admin/*`: validation, D1 reads and writes, calls to the room. |

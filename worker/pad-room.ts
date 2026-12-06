@@ -15,6 +15,15 @@ import {
   TEXT_KEY,
 } from "../shared/limits";
 import { EXCERPT_CHARS } from "../shared/moderation";
+import {
+  disableAwarenessTimer,
+  encodeCustomMessage,
+  KEEPALIVE_PING,
+  KEEPALIVE_PONG,
+  MESSAGE_AWARENESS,
+  MESSAGE_QUERY_AWARENESS,
+  MESSAGE_SYNC,
+} from "../shared/protocol";
 import { isValidSlug } from "../shared/slug";
 
 export type Env = Omit<Cloudflare.Env, "ACCESS_TEAM_DOMAIN" | "ACCESS_AUD" | "ADMIN_DEV_BYPASS"> & {
@@ -28,12 +37,6 @@ const DOC_KEY = "doc";
 const OVER_CAP_KEY = "docOverCap";
 const BLOCKED_KEY = "blocked";
 const LAST_INDEX_AT_KEY = "lastIndexAt";
-
-/** Yjs WebSocket wire message types (compatible with y-protocols & y-partyserver/provider). */
-const MESSAGE_SYNC = 0;
-const MESSAGE_AWARENESS = 1;
-const MESSAGE_QUERY_AWARENESS = 3;
-const CUSTOM_PREFIX = "__YPS:";
 
 /** Debounce persistence during edit bursts; flushed immediately on socket close. */
 const SAVE_DEBOUNCE_MS = 1000;
@@ -142,7 +145,9 @@ export class PadRoom extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    this.ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(KEEPALIVE_PING, KEEPALIVE_PONG),
+    );
 
     // Synchronous hydration from SQLite KV — never writes on an empty room.
     const blocked = this.ctx.storage.kv.get<BlockRecord>(BLOCKED_KEY);
@@ -176,10 +181,7 @@ export class PadRoom extends DurableObject<Env> {
     this.document = new Y.Doc({ gc: true });
     this.awareness = new awarenessProtocol.Awareness(this.document);
     this.awareness.setLocalState(null);
-    const checkInterval = (
-      this.awareness as unknown as { _checkInterval?: ReturnType<typeof setInterval> }
-    )._checkInterval;
-    if (checkInterval !== undefined) clearInterval(checkInterval);
+    disableAwarenessTimer(this.awareness);
 
     this.document.on("update", (update: Uint8Array, origin: unknown) => {
       if (origin === LOAD_ORIGIN) return;
@@ -265,11 +267,11 @@ export class PadRoom extends DurableObject<Env> {
   }
 
   private sendCustomMessage(ws: WebSocket, message: string): void {
-    this.send(ws, `${CUSTOM_PREFIX}${message}`);
+    this.send(ws, encodeCustomMessage(message));
   }
 
   private broadcastCustomMessage(message: string): void {
-    const formatted = `${CUSTOM_PREFIX}${message}`;
+    const formatted = encodeCustomMessage(message);
     for (const ws of this.ctx.getWebSockets()) {
       this.send(ws, formatted);
     }
