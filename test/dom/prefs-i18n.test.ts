@@ -1,6 +1,8 @@
+/// <reference types="vite/client" />
 import { beforeEach, describe, expect, it } from "vitest";
+import { CATEGORIES } from "../../shared/moderation";
 import { applyI18n, ensureLocale, t } from "../../src/i18n";
-import { en } from "../../src/locales/en";
+import { en, type Key, type Table } from "../../src/locales/en";
 import de from "../../src/locales/de";
 import es from "../../src/locales/es";
 import fr from "../../src/locales/fr";
@@ -66,12 +68,89 @@ describe("prefs", () => {
   });
 });
 
+const LOCALES: Record<string, Table> = { pt, es, fr, de, it: itTable };
+const placeholdersOf = (value: string): string[] =>
+  [...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+const srcModules = import.meta.glob("../../src/*.ts", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+// Dynamic key families constructed via template literals in src/*.ts (checked by tsc).
+const DYNAMIC_KEY_FAMILIES = [
+  /^s\./,
+  /^cat\./,
+  /^a\.f\./,
+  /^a\.act\./,
+  /^a\.done\./,
+  /^st\.(?:full|tooLarge)\.[tb]$/,
+];
+
+// Strings the approved design (docs/design/mockup.html) uses for screens not
+// built yet: the phone Edit/Preview toggle and the generic error notice. They
+// stay translated so building those screens does not reopen six locales.
+const RESERVED_FROM_MOCKUP = ["e.edit", "st.error.t", "st.error.b"] as const;
+
 describe("i18n", () => {
-  it("keeps identical keys across all six locale tables", () => {
-    const baseKeys = Object.keys(en).sort();
-    for (const table of [pt, es, fr, de, itTable]) {
-      expect(Object.keys(table).sort()).toEqual(baseKeys);
+  it("keeps identical keys and {var} placeholders across all six locale tables", () => {
+    const baseKeys = (Object.keys(en) as Key[]).sort();
+    for (const [lang, table] of Object.entries(LOCALES)) {
+      expect(Object.keys(table).sort(), `${lang} key list`).toEqual(baseKeys);
+      for (const key of baseKeys) {
+        expect(
+          placeholdersOf(table[key]),
+          `${lang}["${key}"] placeholders must match en["${key}"]`,
+        ).toEqual(placeholdersOf(en[key]));
+      }
     }
+  });
+
+  it("uses only valid en keys in data-i18n* attributes and leaves no dead locale keys", () => {
+    const invalidAttrs: string[] = [];
+    const referencedLiterals = new Set<string>();
+
+    for (const [file, source] of Object.entries(srcModules)) {
+      for (const match of source.matchAll(/data-i18n(?:-(?:ph|aria))?="([^"]+)"/g)) {
+        const attr = match[1];
+        if (attr === "cat.${c}") {
+          for (const c of CATEGORIES) {
+            expect(Object.hasOwn(en, `cat.${c}`), `missing en["cat.${c}"]`).toBe(true);
+          }
+          continue;
+        }
+        if (attr.includes("${")) {
+          invalidAttrs.push(`${file}: unexpected dynamic data-i18n attribute "${attr}"`);
+          continue;
+        }
+        if (!Object.hasOwn(en, attr)) {
+          invalidAttrs.push(`${file}: unknown data-i18n key "${attr}" (add it to src/locales/*.ts or fix the typo)`);
+        }
+        referencedLiterals.add(attr);
+      }
+      for (const match of source.matchAll(/["']([a-z][a-zA-Z0-9._-]+)["']/g)) {
+        if (Object.hasOwn(en, match[1])) referencedLiterals.add(match[1]);
+      }
+    }
+
+    expect(invalidAttrs).toEqual([]);
+
+    for (const key of RESERVED_FROM_MOCKUP) {
+      expect(Object.hasOwn(en, key), `reserved key "${key}" is missing from en`).toBe(true);
+    }
+
+    const reserved: readonly string[] = RESERVED_FROM_MOCKUP;
+    const unused = (Object.keys(en) as Key[]).filter(
+      (key) =>
+        !referencedLiterals.has(key) &&
+        !reserved.includes(key) &&
+        !DYNAMIC_KEY_FAMILIES.some((re) => re.test(key)),
+    );
+    expect(
+      unused,
+      "remove unused keys from all 6 src/locales/*.ts tables (or reference them in src/)",
+    ).toEqual([]);
   });
 
   it("lazy-loads a non-English locale, interpolates variables and updates DOM attributes", async () => {
@@ -91,3 +170,16 @@ describe("i18n", () => {
     expect(document.documentElement.lang).toBe("pt-BR");
   });
 });
+
+// Compile-time checks verified by `tsc -p test/dom/tsconfig.json --noEmit`:
+function _typeAssertions() {
+  // @ts-expect-error unknown key must fail typecheck
+  t("not.a.real.key");
+  // @ts-expect-error missing required {n} placeholder must fail typecheck
+  t("a.shown");
+  // @ts-expect-error wrong placeholder name must fail typecheck
+  t("a.shown", { count: "5" });
+  // @ts-expect-error extra vars on placeholder-free key must fail typecheck
+  t("l.open", { n: "1" });
+}
+void _typeAssertions;

@@ -171,7 +171,7 @@ export const en = {
   "st.tooLarge.b": "A single edit cannot exceed 256 KB. Undo or split the paste, then reload to reconnect.",
   "s.error": "Not synced",
   "e.previewEmpty": "Nothing to preview yet.",
-};
+} as const;
 
 export type Key = keyof typeof en;
 export type Table = Record<Key, string>;

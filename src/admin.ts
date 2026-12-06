@@ -1,6 +1,12 @@
 import "./admin.css";
 import { MAX_DOC_BYTES } from "../shared/limits";
-import { ADMIN_FILTERS, ADMIN_LIST_LIMIT, type AdminFilter, CATEGORIES } from "../shared/moderation";
+import {
+  ADMIN_FILTERS,
+  ADMIN_LIST_LIMIT,
+  type AdminFilter,
+  CATEGORIES,
+  isCategory,
+} from "../shared/moderation";
 import { $, esc, hostLabel, icon } from "./dom";
 import { ago, applyI18n, formatDateTime, t } from "./i18n";
 
@@ -40,8 +46,7 @@ const fmtSize = (bytes: number | null): string => {
 /** Relative time, with the exact moment in the tooltip. */
 const when = (at: number | null) =>
   at === null ? "-" : `<time datetime="${new Date(at).toISOString()}" title="${esc(formatDateTime(at))}">${esc(ago(at))}</time>`;
-const catLabel = (c: string | null) =>
-  c && (CATEGORIES as readonly string[]).includes(c) ? t(`cat.${c}`) : (c ?? "");
+const catLabel = (c: string | null) => (isCategory(c) ? t(`cat.${c}`) : (c ?? ""));
 
 /** Bytes against the room's cap. Past it the bar is full and flagged. */
 function meter(size: number | null, big = false): string {

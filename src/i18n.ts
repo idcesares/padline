@@ -45,23 +45,38 @@ export const LANG_NAMES: Record<Lang, string> = {
   it: "Italiano",
 };
 
-export function t(key: string, vars?: Record<string, string>): string {
-  const table: Record<string, string> = loaded[getLang()] ?? en;
-  let s = table[key] ?? en[key as Key] ?? key;
+type PlaceholderNames<S extends string> =
+  S extends `${string}{${infer Name}}${infer Rest}` ? Name | PlaceholderNames<Rest> : never;
+
+type VarsFor<K extends Key> = [PlaceholderNames<(typeof en)[K]>] extends [never]
+  ? []
+  : [vars: Record<PlaceholderNames<(typeof en)[K]>, string>];
+
+const isKey = (key: string): key is Key => Object.hasOwn(en, key);
+
+export function t<K extends Key>(key: K, ...args: VarsFor<K>): string {
+  const table = loaded[getLang()] ?? en;
+  let s: string = table[key] ?? en[key];
+  const vars = args[0] as Record<string, string> | undefined;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
   return s;
+}
+
+function lookup(key: string): string {
+  const table = loaded[getLang()] ?? en;
+  return isKey(key) ? (table[key] ?? en[key]) : key;
 }
 
 /** Fills every [data-i18n], [data-i18n-ph] and [data-i18n-aria] under `root`. */
 export function applyI18n(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
-    el.textContent = t(el.dataset.i18n!);
+    el.textContent = lookup(el.dataset.i18n!);
   });
   root.querySelectorAll<HTMLInputElement>("[data-i18n-ph]").forEach((el) => {
-    el.placeholder = t(el.dataset.i18nPh!);
+    el.placeholder = lookup(el.dataset.i18nPh!);
   });
   root.querySelectorAll<HTMLElement>("[data-i18n-aria]").forEach((el) => {
-    el.setAttribute("aria-label", t(el.dataset.i18nAria!));
+    el.setAttribute("aria-label", lookup(el.dataset.i18nAria!));
   });
   document.documentElement.lang = LOCALE[getLang()];
 }
