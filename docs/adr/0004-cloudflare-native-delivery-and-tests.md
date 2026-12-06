@@ -18,10 +18,15 @@ only be proven in the Workers runtime, not in mocks.
 - `assets.not_found_handling` is `"none"`. A missing asset is a plain 404 and
   never the HTML shell, so a browser cannot cache HTML as JavaScript. The
   Worker serves the shell explicitly for page routes.
-- `assets.run_worker_first` is `["/*", "!/assets/*"]`: the Worker handles every
-  route except hashed assets. `public/_headers` therefore carries every header
-  `/assets/*` needs (immutable caching, `nosniff`, referrer policy, HSTS), since
-  the Worker never runs on them.
+- `assets.run_worker_first` starts with `"/*"` and excludes `!/assets/*` plus
+  the static root files in `public/`: the Worker handles every dynamic route
+  while hashed chunks and static files bypass it. `public/_headers` therefore
+  carries every header those excluded paths need (caching, `nosniff`, referrer
+  policy, HSTS), since the Worker never runs on them.
+- `test/delivery.test.ts` parses `wrangler.jsonc`, `public/_headers`, and
+  `public/` to keep `not_found_handling`, `workers_dev`, `preview_urls`,
+  `run_worker_first` exclusions, and security headers in sync with
+  `worker/index.ts`.
 - A missing hashed chunk returns the asset router's bare 404, which inherits the
   immutable rule. That is survivable: content-hashed names are never reused, so
   a client recovers on its next load.
