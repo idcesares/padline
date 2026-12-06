@@ -18,7 +18,9 @@ dependency.
   placeholders against `en`, so a missing/unknown key or mismatched placeholder
   fails `tsc` (`npm run build` and `npm test`). `test/dom/prefs-i18n.test.ts`
   also verifies cross-locale placeholder parity, HTML `data-i18n*` attributes,
-  and unused keys.
+  and unused keys. Keys the approved mockup uses for screens not built yet
+  (`e.edit`, `st.error.t`, `st.error.b`) are listed there as reserved and kept
+  translated.
 - First visit: the first entry of `navigator.languages` whose base language is
   supported, else English. A stored choice wins; an unknown stored value is
   ignored.

@@ -88,6 +88,11 @@ const DYNAMIC_KEY_FAMILIES = [
   /^st\.(?:full|tooLarge)\.[tb]$/,
 ];
 
+// Strings the approved design (docs/design/mockup.html) uses for screens not
+// built yet: the phone Edit/Preview toggle and the generic error notice. They
+// stay translated so building those screens does not reopen six locales.
+const RESERVED_FROM_MOCKUP = ["e.edit", "st.error.t", "st.error.b"] as const;
+
 describe("i18n", () => {
   it("keeps identical keys and {var} placeholders across all six locale tables", () => {
     const baseKeys = (Object.keys(en) as Key[]).sort();
@@ -131,8 +136,16 @@ describe("i18n", () => {
 
     expect(invalidAttrs).toEqual([]);
 
+    for (const key of RESERVED_FROM_MOCKUP) {
+      expect(Object.hasOwn(en, key), `reserved key "${key}" is missing from en`).toBe(true);
+    }
+
+    const reserved: readonly string[] = RESERVED_FROM_MOCKUP;
     const unused = (Object.keys(en) as Key[]).filter(
-      (key) => !referencedLiterals.has(key) && !DYNAMIC_KEY_FAMILIES.some((re) => re.test(key)),
+      (key) =>
+        !referencedLiterals.has(key) &&
+        !reserved.includes(key) &&
+        !DYNAMIC_KEY_FAMILIES.some((re) => re.test(key)),
     );
     expect(
       unused,

@@ -28,6 +28,7 @@ export const en = {
     "Pads are public. Anyone who knows the address can read and edit it, and the operator can see every pad.",
   "e.share": "Share",
   "e.preview": "Preview",
+  "e.edit": "Edit",
   "e.more": "More",
   "e.home": "Back to start",
   "e.copyLink": "Copy link",
@@ -72,6 +73,8 @@ export const en = {
   "st.removed.b":
     "It broke the content policy. If you think this is a mistake, contact the operator.",
   "st.removed.cat": "It broke the content policy ({cat}) on {date}.",
+  "st.error.t": "Something went wrong on our side",
+  "st.error.b": "Your text is safe on this device. Try again in a moment.",
   "st.retry": "Try again",
   "cat.spam": "spam",
   "cat.scam": "scam",

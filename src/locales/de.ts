@@ -27,6 +27,7 @@ const table: Table = {
     "Pads sind öffentlich. Wer die Adresse kennt, kann es lesen und bearbeiten, und der Betreiber kann jedes Pad sehen.",
   "e.share": "Teilen",
   "e.preview": "Vorschau",
+  "e.edit": "Bearbeiten",
   "e.more": "Mehr",
   "e.home": "Zurück zum Start",
   "e.copyLink": "Link kopieren",
@@ -71,6 +72,8 @@ const table: Table = {
   "st.removed.b":
     "Es hat gegen die Inhaltsrichtlinie verstoßen. Wenn du das für einen Fehler hältst, wende dich an den Betreiber.",
   "st.removed.cat": "Es hat am {date} gegen die Inhaltsrichtlinie verstoßen ({cat}).",
+  "st.error.t": "Bei uns ist etwas schiefgelaufen",
+  "st.error.b": "Dein Text ist auf diesem Gerät sicher. Versuch es gleich noch einmal.",
   "st.retry": "Erneut versuchen",
   "cat.spam": "Spam",
   "cat.scam": "Betrug",
