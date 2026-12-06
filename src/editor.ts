@@ -383,8 +383,10 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     } catch {
       /* the notice matters more than the cleanup */
     }
-    if (!screen.isConnected) return;
+    // Always stop the editor first: leave() is idempotent, and skipping it
+    // would keep a provider and view alive if the screen was swapped out.
     leave();
+    if (!screen.isConnected) return;
     let body = t("st.removed.b");
     try {
       const res = await fetch(`/parties/pad-room/${encodeURIComponent(slug)}?op=status`);
