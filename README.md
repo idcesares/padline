@@ -8,13 +8,13 @@
 
 ## Try it with someone
 
+> **Pads are public.** Anyone who knows the address can read and edit the pad. Keep passwords, personal data, and confidential notes elsewhere.
+
 1. [Open Padline](https://padline.page/) and pick an address or generate a random one.
 2. Type a note, then use **Share** to copy the link or show its QR code.
 3. Have someone open the link and type alongside you. You can also open it in a second tab to see how syncing works.
 
 Use it for meeting notes, workshop brainstorms, trip checklists, or a draft you're writing with a friend.
-
-> **Pads are public.** Anyone who knows the address can read and edit the pad. Keep passwords, personal data, and confidential notes elsewhere.
 
 ## What you can do
 
