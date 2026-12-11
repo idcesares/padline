@@ -93,7 +93,8 @@ Sent by the room as `__YPS:`-prefixed custom text messages (`shared/protocol.ts`
 | --- | --- |
 | `pad-full` | The document crossed 1 MiB, and to anyone who connects while it is over. |
 | `pad-ok` | The document is back under the limit. |
-| `pad-saved` | The room committed the document update to Durable Object storage. |
+| `pad-saved` | The room committed the document update to Durable Object storage. Kept for older clients. |
+| `pad-saved:<fingerprint>` | Identifies the committed document revision. The fingerprint is a Base64url-encoded SHA-256 digest of the encoded Yjs snapshot (state vector and delete set). Sent after commit and during sync if a persisted revision exists. |
 
 ## Security headers
 

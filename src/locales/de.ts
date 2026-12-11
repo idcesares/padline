@@ -106,6 +106,7 @@ const table: Table = {
   "r.sending": "Wird gesendet",
   "r.err": "Die Meldung konnte nicht gesendet werden. Versuch es gleich noch einmal.",
   "r.err.pad": "Gib eine gültige Pad-Adresse ein.",
+  "r.err.contact": "Gib eine gültige E-Mail-Adresse ein.",
   "r.done.t": "Meldung erhalten",
   "r.done.b":
     "Danke. Ein Betreiber prüft Meldungen von Hand. Wir sagen nicht, ob ein Pad existiert oder was entschieden wurde.",

@@ -107,6 +107,7 @@ export const en = {
   "r.sending": "Sending",
   "r.err": "Could not send the report. Try again in a moment.",
   "r.err.pad": "Enter a valid pad address.",
+  "r.err.contact": "Enter a valid email address.",
   "r.done.t": "Report received",
   "r.done.b":
     "Thanks. An operator reviews reports by hand. We do not say whether a pad exists or what was decided.",

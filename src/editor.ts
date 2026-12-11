@@ -13,10 +13,10 @@ import {
   MAX_DOC_BYTES,
   MSG_PAD_FULL,
   MSG_PAD_OK,
-  MSG_PAD_SAVED,
   TEXT_KEY,
 } from "../shared/limits";
 import { isCategory } from "../shared/moderation";
+import { PAD_SAVED_STATE_PREFIX, padSavedStateMessage } from "../shared/protocol";
 import { $, copyText, esc, hostLabel, icon, makeToast } from "./dom";
 import { applyI18n, ensureLocale, formatDate, LANG_NAMES, t } from "./i18n";
 import { renderNotice } from "./notice";
@@ -79,9 +79,11 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
         <span class="grow"></span>
         <div class="avatars" id="avatars" role="img"></div>
         <span class="status" id="status" data-s="connecting" role="status"><i></i><span id="statusText"></span></span>
-        <button class="btn ghost" type="button" id="pvBtn" aria-pressed="false"><span class="i-view">${icon("eye")}</span><span class="i-back">${icon("edit")}</span><span class="lbl" data-i18n="e.preview"></span></button>
-        <button class="btn primary" type="button" id="shBtn" data-i18n-aria="e.share">${icon("share")}<span class="lbl" data-i18n="e.share"></span></button>
-        <button class="icon" type="button" id="moreBtn" aria-controls="menu" aria-expanded="false" data-i18n-aria="e.more">${icon("more")}</button>
+        <div class="editor-actions">
+          <button class="btn ghost" type="button" id="pvBtn" aria-controls="prevPane" aria-pressed="false">${icon("eye")}<span data-i18n="e.preview"></span></button>
+          <button class="btn primary" type="button" id="shBtn">${icon("share")}<span data-i18n="e.share"></span></button>
+          <button class="icon" type="button" id="moreBtn" aria-controls="menu" aria-expanded="false" data-i18n-aria="e.more">${icon("more")}</button>
+        </div>
       </header>
       <div class="banners" id="banners" hidden>
         <div class="banner warn" id="offlineBanner" hidden>${icon("alert")}<div><b data-i18n="st.offline.t"></b><span data-i18n="st.offline.b"></span></div></div>
@@ -145,7 +147,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   let everConnected = false;
   let synced = false;
   let saving = false;
-  let savingTimer: ReturnType<typeof setTimeout> | undefined;
   let metaTimer: ReturnType<typeof setTimeout> | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -191,28 +192,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     if (limitStatus.textContent !== warning) limitStatus.textContent = warning;
   }
 
-  function markSaving() {
-    saving = true;
-    renderStatus();
-    clearTimeout(savingTimer);
-    // Normally cleared immediately when the room broadcasts MSG_PAD_SAVED;
-    // empty pads are never persisted (ADR-0003), so settle them quickly.
-    savingTimer = setTimeout(
-      () => {
-        saving = false;
-        renderStatus();
-      },
-      ytext.length === 0 ? 400 : 6500,
-    );
-  }
-
-  function markSaved() {
-    if (!saving) return;
-    saving = false;
-    clearTimeout(savingTimer);
-    renderStatus();
-  }
-
   // ---------- document, persistence, sync ----------
 
   const doc = new Y.Doc();
@@ -233,8 +212,11 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
       renderStatus();
     },
     onCustomMessage: (message) => {
-      if (message === MSG_PAD_SAVED) {
-        markSaved();
+      if (message.startsWith(PAD_SAVED_STATE_PREFIX)) {
+        if (saving && message === padSavedStateMessage(doc)) {
+          saving = false;
+          renderStatus();
+        }
         return;
       }
       if (message === MSG_PAD_FULL) full = true;
@@ -281,19 +263,13 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     previewTimer = setTimeout(renderPreviewNow, 250);
   }
 
-  function renderPreviewButton() {
-    pvBtn.setAttribute("aria-pressed", String(previewOn));
-    // Fixed name: aria-pressed carries the state, and the label span is hidden when narrow.
-    pvBtn.setAttribute("aria-label", t("e.preview"));
-  }
-
   function setPreview(on: boolean) {
     previewOn = on;
     screen.dataset.preview = on ? "on" : "off";
     prevPane.hidden = !on;
     if (on) renderPreviewNow();
     else view.focus();
-    renderPreviewButton();
+    pvBtn.setAttribute("aria-pressed", String(on));
   }
 
   pvBtn.addEventListener("click", () => setPreview(!previewOn));
@@ -352,12 +328,13 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
 
   doc.on("update", (_update: Uint8Array, origin: unknown) => {
     schedulePreview();
-    if (origin === provider || origin === idb) {
-      scheduleMeta();
-      return;
+    if (origin !== provider) {
+      if (origin !== idb) record();
+      if (!saving) {
+        saving = true;
+        renderStatus();
+      }
     }
-    record();
-    markSaving();
     scheduleMeta();
   });
 
@@ -434,7 +411,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     // while keeping the editor mounted so the visitor can undo or download.
     tooLarge = true;
     saving = false;
-    clearTimeout(savingTimer);
     provider.disconnect();
     renderStatus();
   }
@@ -478,7 +454,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     renderMeta();
     renderAvatars();
     syncMenuState();
-    renderPreviewButton();
     if (previewOn) renderPreviewNow();
     app.querySelector("#qrTile svg")?.setAttribute("aria-label", `${t("sh.qr")} ${url}`);
     view.dispatch({ effects: placeholderSlot.reconfigure(placeholder(t("e.ph"))) });
@@ -670,7 +645,6 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   function dispose() {
     if (disposed) return;
     disposed = true;
-    clearTimeout(savingTimer);
     clearTimeout(metaTimer);
     clearTimeout(previewTimer);
     clearTimeout(typingTimer);

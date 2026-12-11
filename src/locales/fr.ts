@@ -106,6 +106,7 @@ const table: Table = {
   "r.sending": "Envoi",
   "r.err": "Impossible d'envoyer le signalement. Réessayez dans un instant.",
   "r.err.pad": "Saisissez une adresse de bloc valide.",
+  "r.err.contact": "Saisissez une adresse e-mail valide.",
   "r.done.t": "Signalement reçu",
   "r.done.b":
     "Merci. Un opérateur examine les signalements à la main. Nous n'indiquons ni si un bloc existe ni ce qui a été décidé.",

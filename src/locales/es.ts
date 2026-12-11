@@ -106,6 +106,7 @@ const table: Table = {
   "r.sending": "Enviando",
   "r.err": "No se pudo enviar la denuncia. Vuelve a intentarlo en un momento.",
   "r.err.pad": "Introduce una dirección de bloc válida.",
+  "r.err.contact": "Introduce una dirección de correo electrónico válida.",
   "r.done.t": "Denuncia recibida",
   "r.done.b":
     "Gracias. Un operador revisa las denuncias a mano. No indicamos si un bloc existe ni qué se decidió.",

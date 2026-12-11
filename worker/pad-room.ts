@@ -23,6 +23,7 @@ import {
   MESSAGE_AWARENESS,
   MESSAGE_QUERY_AWARENESS,
   MESSAGE_SYNC,
+  padSavedStateMessage,
 } from "../shared/protocol";
 import { isValidSlug } from "../shared/slug";
 
@@ -142,6 +143,7 @@ export class PadRoom extends DurableObject<Env> {
   private dirty = false;
   private dirtySince = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private savedState: string | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -160,6 +162,7 @@ export class PadRoom extends DurableObject<Env> {
       const stored = this.ctx.storage.kv.get<Uint8Array>(DOC_KEY);
       if (stored) {
         Y.applyUpdate(this.document, stored, LOAD_ORIGIN);
+        this.savedState = padSavedStateMessage(this.document);
         this.approxBytes = stored.byteLength;
         this.hardFrozen = stored.byteLength > HARD_CAP_BYTES;
       }
@@ -277,6 +280,12 @@ export class PadRoom extends DurableObject<Env> {
     }
   }
 
+  private confirmSave(): void {
+    this.savedState = padSavedStateMessage(this.document);
+    this.broadcastCustomMessage(MSG_PAD_SAVED);
+    this.broadcastCustomMessage(this.savedState);
+  }
+
   /**
    * Persists the current Yjs state synchronously to SQLite KV and updates the
    * throttled D1 pad index. Safe to call directly (flushes any pending timer).
@@ -311,7 +320,7 @@ export class PadRoom extends DurableObject<Env> {
       this.ctx.storage.kv.put(DOC_KEY, update);
     });
     if (wasOverCap) this.broadcastCustomMessage(MSG_PAD_OK);
-    this.broadcastCustomMessage(MSG_PAD_SAVED);
+    this.confirmSave();
     await this.recordIndex(update.byteLength);
   }
 
@@ -392,6 +401,7 @@ export class PadRoom extends DurableObject<Env> {
       this.ctx.storage.kv.put(DOC_KEY, update);
     });
     this.broadcastCustomMessage(MSG_PAD_OK);
+    this.confirmSave();
     return { size: update.byteLength, blocked: false };
   }
 
@@ -526,6 +536,10 @@ export class PadRoom extends DurableObject<Env> {
         }
         if (encoding.length(encoder) > 1) {
           this.send(ws, encoding.toUint8Array(encoder));
+        }
+        // A reconnect can replay edits that are already durable without causing another save.
+        if (syncType === syncProtocol.messageYjsSyncStep1 && this.savedState !== null) {
+          this.sendCustomMessage(ws, this.savedState);
         }
       } else if (messageType === MESSAGE_AWARENESS) {
         const awarenessData = decoding.readVarUint8Array(decoder);

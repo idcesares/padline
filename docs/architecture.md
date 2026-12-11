@@ -52,7 +52,9 @@ flowchart LR
 
 ### Saving
 
-The room persists the full document state synchronously to SQLite-backed Durable Object KV (`ctx.storage.kv` / `transactionSync`) under the `doc` key, debounced (1 second, at most every 5 seconds) and flushed immediately when a WebSocket closes so edits are not lost to hibernation or eviction. An empty document performs zero storage writes, so a typo, status probe, or crawler creates nothing. WebSockets use Cloudflare's WebSocket Hibernation API with `"ping"`/`"pong"` auto-response and attachment-backed awareness cleanup across wake cycles. After committing `doc`, the room broadcasts `pad-saved` so the client's status pill clears "saving" to "saved" only once persisted.
+The room persists the full document state synchronously to SQLite-backed Durable Object KV (`ctx.storage.kv` / `transactionSync`) under the `doc` key, debounced (1 second, at most every 5 seconds) and flushed immediately when a WebSocket closes so edits are not lost to hibernation or eviction. An untouched document performs zero storage writes, so a typo, status probe, or crawler creates nothing. WebSockets use Cloudflare's WebSocket Hibernation API with `"ping"`/`"pong"` auto-response and attachment-backed awareness cleanup across wake cycles.
+
+After committing `doc`, the room broadcasts a confirmation containing a fingerprint of the persisted Yjs state vector and delete set. The editor clears "saving" when the confirmation matches its document. The room also sends its last persisted fingerprint alongside sync so a reconnect can confirm an edit that was already committed. The bare `pad-saved` notification remains available to older connected clients.
 
 ### Hitting the size limit
 
