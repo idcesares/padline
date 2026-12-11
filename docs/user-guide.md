@@ -23,15 +23,15 @@ A pad that nobody has typed in yet is not saved anywhere. It exists from your fi
 
 ## Writing
 
-The editor is plain text with Markdown highlighting. The status pill in the top bar tells you the state: connecting, saving, saved, reconnecting or offline. Below the text, a line shows the word count and the pad's size against its 1 MB limit.
+The editor is plain text with Markdown highlighting. The status pill in the top bar tells you the state: connecting, saving, saved, reconnecting or offline. Once connected, Saving means your edits are awaiting confirmation from the room. Below the text, a line shows the word count and the pad's size against its 1 MB limit.
 
 Other people on the pad appear as avatars (yourself first, then up to five, then "+N"), with coloured cursors and selections in the text. Your name and colour are generated for you and kept on your device; they are not an account.
 
-While you type, the top bar fades out of the way. Move the pointer or press into the bar to bring it back.
+On wider screens, the top bar fades while you type. Move the pointer or press into the bar to bring it back. On narrow screens, the pad address and save status stay visible above the editor, with Preview, Share and More below it.
 
 ## Preview
 
-**Preview** in the top bar shows the pad as formatted Markdown beside the text (on a narrow screen it replaces the editor until you choose **Edit**). It covers headings, emphasis, lists, task lists, quotes, code, tables, links and horizontal rules. Single line breaks are kept as line breaks, unlike strict Markdown. Images are not supported, raw HTML is shown as text, and only `http`, `https` and `mailto` links are clickable. Preview is only a view: it never changes the pad.
+**Preview** shows the pad as formatted Markdown beside the text. On a narrow screen it replaces the editor. Select **Preview** again to return to editing. It covers headings, emphasis, lists, task lists, quotes, code, tables, links and horizontal rules. Single line breaks are kept as line breaks, unlike strict Markdown. Images are not supported, raw HTML is shown as text, and only `http`, `https` and `mailto` links are clickable. Preview is only a view: it never changes the pad.
 
 ## Sharing
 
@@ -69,4 +69,4 @@ Keyboard focus starts at the notice heading. Tab moves to the first action.
 
 ## Reporting a pad
 
-Open the menu and choose **Report this pad**, or use **Report a pad** at the bottom of the landing page. Pick a category, add a short note if you like, and optionally an email in case the operator needs to ask something. Do not paste the pad's content into the note. The answer is the same whether or not the address exists, and no IP address is stored.
+Open the menu and choose **Report this pad**, or use **Report a pad** at the bottom of the landing page. Pick a category, add a short note if you like, and optionally an email in case the operator needs to ask something. If the pad address or email needs correction, the form shows a message below that field. Do not paste the pad's content into the note. The answer is the same whether or not the address exists, and no IP address is stored.

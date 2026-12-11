@@ -22,7 +22,8 @@ export function mountLanding(app: HTMLElement, go: (slug: string) => void): () =
             <p class="sub" data-i18n="l.sub"></p>
             <form id="addrForm" autocomplete="off" novalidate>
               <div class="addr">
-                <label class="pre" for="slugInput">${esc(hostLabel())}/</label>
+                <label class="sr-only" for="slugInput" data-i18n="r.pad"></label>
+                <span class="pre" aria-hidden="true">${esc(hostLabel())}/</span>
                 <input id="slugInput" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" data-i18n-ph="l.ph" />
                 <button class="btn primary" id="openBtn" type="submit" disabled><span data-i18n="l.open"></span>${icon("arrow")}</button>
               </div>

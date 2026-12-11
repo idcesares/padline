@@ -219,13 +219,6 @@ a.btn {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.i-view,
-.i-back {
-  display: inline-flex;
-}
-.i-back {
-  display: none;
-}
 .btn.line:hover {
   background: var(--paper-2);
 }
@@ -668,6 +661,9 @@ a.btn {
   border-bottom: 1px solid var(--line);
   transition: opacity 0.3s;
 }
+.editor-actions {
+  display: contents;
+}
 .logo {
   width: 34px;
   height: 34px;
@@ -1084,8 +1080,12 @@ html[lang="fr"] .menu .seg button {
   animation: fade 0.15s;
 }
 
-/* narrow: Share and More stay in the top bar, the share label folds away */
+/* Narrow screens reserve the header for the pad address, presence and save state. */
 @container vp (max-width: 640px) {
+  .ed {
+    --actions-height: calc(57px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--actions-height);
+  }
   .bar {
     padding-inline: 12px;
     gap: 8px;
@@ -1095,7 +1095,7 @@ html[lang="fr"] .menu .seg button {
     display: none;
   }
   .slug {
-    padding-inline: 8px;
+    padding-inline: 4px;
     flex: 1 1 auto;
     min-width: 0;
     justify-content: flex-start;
@@ -1103,48 +1103,63 @@ html[lang="fr"] .menu .seg button {
   .grow {
     display: none;
   }
+  .bar .av {
+    width: 24px;
+    height: 24px;
+  }
   .avatars .av:nth-child(n + 3) {
     display: none;
   }
-  .bar .btn.primary,
-  .bar #pvBtn {
-    width: 36px;
-    flex: none;
-    padding: 0;
+  .bar .status {
+    gap: 6px;
+    padding-inline: 8px;
   }
-  .bar .btn.primary .lbl,
-  .bar #pvBtn .lbl {
-    display: none;
+  .ed.typing .bar {
+    opacity: 1;
   }
-  /* 44px touch targets without growing the bar: the 8px gaps absorb the extra 4px per side */
+  .editor-actions {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--actions-height);
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+  }
+  .editor-actions button {
+    min-height: 44px;
+  }
+  .editor-actions .icon {
+    min-width: 44px;
+  }
+  .editor-actions #pvBtn {
+    margin-inline-end: auto;
+  }
+  .menu {
+    top: auto;
+    bottom: calc(var(--actions-height) + 4px);
+    max-height: calc(100% - var(--bar-height) - var(--actions-height) - 8px);
+  }
+  .toast {
+    bottom: calc(var(--actions-height) + 12px);
+  }
+  /* Expand the header targets vertically without taking width from the address. */
   .bar .logo,
-  .bar .slug,
-  .bar .btn.primary,
-  .bar #pvBtn,
-  .bar .icon {
+  .bar .slug {
     position: relative;
   }
   .bar .logo::after,
-  .bar .slug::after,
-  .bar .btn.primary::after,
-  .bar #pvBtn::after,
-  .bar .icon::after {
+  .bar .slug::after {
     content: "";
     position: absolute;
-    inset: -4px;
   }
   .bar .logo::after {
-    inset: -5px -4px;
+    inset: -5px;
   }
   .bar .slug::after {
     inset: -4px 0;
-  }
-  /* no label here, so the icon says what the tap does: back to the editor */
-  .bar #pvBtn[aria-pressed="true"] .i-view {
-    display: none;
-  }
-  .bar #pvBtn[aria-pressed="true"] .i-back {
-    display: inline-flex;
   }
   /* one column: the preview replaces the editor instead of squeezing beside it */
   .ed[data-preview="on"] .panes {
@@ -1155,21 +1170,6 @@ html[lang="fr"] .menu .seg button {
   }
   .prev-pane {
     border-left: 0;
-  }
-}
-
-/* very narrow phones: the status pill keeps its dot, its words stay for screen readers */
-@container vp (max-width: 380px) {
-  .bar .status #statusText {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .bar .status {
-    padding-inline: 10px;
   }
 }
 
@@ -1480,6 +1480,14 @@ html[lang="fr"] .menu .seg button {
   font-size: 0.8125rem;
   color: var(--ink-3);
 }
+.fld .field-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: inherit;
+}
+.field-error:empty {
+  display: none;
+}
 .addr.sm {
   padding: 2px 10px 2px 14px;
   border-radius: 12px;
@@ -1489,6 +1497,17 @@ html[lang="fr"] .menu .seg button {
 .addr.sm .pre,
 .addr.sm input {
   font-size: 0.95rem;
+}
+.addr.sm input:focus {
+  box-shadow: none;
+}
+.addr.sm:has(input[aria-invalid="true"]),
+.fld input[type="email"][aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.form .help.err:empty {
+  min-height: 0;
+  margin: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

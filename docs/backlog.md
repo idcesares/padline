@@ -54,7 +54,7 @@ Stays inside the ADR-0002 cap: counts and a fifth list filter, no cases, exports
 
 - The browser smoke suite uses the localhost admin bypass. Signing in through production Cloudflare Access is a separate manual check.
 - The preview shows single line breaks as breaks, unlike strict Markdown. Deliberate.
-- On mobile the preview is one toggle button, not the mockup's segmented control.
+- The mobile action bar uses one labeled Preview toggle where the mockup shows the Edit and Preview choices side by side.
 
 ## Before the first deploy
 

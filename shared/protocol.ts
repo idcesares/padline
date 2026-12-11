@@ -1,7 +1,10 @@
 // Shared room wire protocol between worker/pad-room.ts and src/sync.ts.
 
+import { toBase64UrlEncoded } from "lib0/buffer";
+import { digest } from "lib0/hash/sha256";
 import type * as awarenessProtocol from "y-protocols/awareness";
-import { CLOSE } from "./limits";
+import { encodeSnapshot, snapshot, type Doc } from "yjs";
+import { CLOSE, MSG_PAD_SAVED } from "./limits";
 
 /** Yjs WebSocket binary frame types (y-protocols sync and awareness). */
 export const MESSAGE_SYNC = 0;
@@ -16,6 +19,12 @@ export const encodeCustomMessage = (message: string): string => `${CUSTOM_PREFIX
 
 export const decodeCustomMessage = (raw: string): string | null =>
   raw.startsWith(CUSTOM_PREFIX) ? raw.slice(CUSTOM_PREFIX.length) : null;
+
+export const PAD_SAVED_STATE_PREFIX = `${MSG_PAD_SAVED}:`;
+
+/** The state vector and delete set identify a revision, including delete-only edits. */
+export const padSavedStateMessage = (doc: Doc): string =>
+  `${PAD_SAVED_STATE_PREFIX}${toBase64UrlEncoded(digest(encodeSnapshot(snapshot(doc))))}`;
 
 /**
  * Room close codes that mean reconnecting will not succeed: invalid or

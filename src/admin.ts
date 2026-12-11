@@ -135,6 +135,7 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
   let counts: Counts | null = null;
   let disposed = false;
   let rowsSeq = 0;
+  let detailSeq = 0;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let detailTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -314,16 +315,17 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
   async function loadDetail() {
     if (!selected) return renderDetail();
     const slug = selected;
+    const seq = ++detailSeq;
     let res: Detail;
     try {
       res = await api<Detail>(`pads/${encodeURIComponent(slug)}`);
     } catch (e) {
-      if (disposed || selected !== slug) return;
+      if (disposed || seq !== detailSeq) return;
       detailFailed = true;
       renderDetail();
       throw e;
     }
-    if (disposed || selected !== slug) return;
+    if (disposed || seq !== detailSeq) return;
     detail = res;
     detailFailed = false;
     renderDetail();
@@ -363,6 +365,7 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
   /** `soon` waits a beat, so holding an arrow key does not ask the room for every row it passes. */
   function select(slug: string, opts: { soon?: boolean; reveal?: boolean; focusDetail?: boolean } = {}) {
     selected = slug;
+    detailSeq++;
     pending = null;
     detail = null;
     detailFailed = false;
@@ -372,9 +375,11 @@ export function mountAdmin(app: HTMLElement, open: (slug: string) => void): () =
     clearTimeout(detailTimer);
     const reveal = opts.reveal && stacked();
     detailTimer = setTimeout(async () => {
-      await loadDetail().catch(fail);
+      const request = loadDetail();
+      const seq = detailSeq;
+      await request.catch(fail);
       // The loaded panel can extend the page past the loading state's scroll limit.
-      if (reveal && !disposed && selected === slug && stacked()) revealDetail();
+      if (reveal && !disposed && seq === detailSeq && stacked()) revealDetail();
     }, opts.soon ? 150 : 0);
     if (reveal) {
       if (opts.focusDetail) detailEl.focus({ preventScroll: true });

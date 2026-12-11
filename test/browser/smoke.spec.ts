@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator } from "@playwright/test";
+import { CUSTOM_PREFIX, PAD_SAVED_STATE_PREFIX } from "../../shared/protocol";
 
 test.use({
   baseURL: async ({}, use) => {
@@ -9,10 +10,10 @@ test.use({
 
 const newSlug = () => `smoke-${randomUUID()}`;
 
-// The editor renders collaborators' names inside the textbox as cursor widgets.
+// CodeMirror renders presence and placeholders inside the textbox alongside the pad text.
 const padText = (pad: Locator) => pad.evaluate((editor) => {
   const copy = editor.cloneNode(true) as HTMLElement;
-  copy.querySelectorAll(".cm-ySelectionCaret").forEach((cursor) => cursor.remove());
+  copy.querySelectorAll(".cm-ySelectionCaret, .cm-placeholder").forEach((widget) => widget.remove());
   return copy.textContent;
 });
 
@@ -65,6 +66,92 @@ test("two devices converge and save after an offline edit", async ({ page, brows
   }
 });
 
+test("the editor waits for the room to confirm the latest edit", async ({ page }) => {
+  const slug = newSlug();
+  const confirmations: (() => void)[] = [];
+  let reconnect: (() => Promise<void[]>) | undefined;
+  let holdConfirmations = true;
+  await page.clock.install();
+  await page.routeWebSocket(`**/parties/pad-room/${slug}`, (browserSocket) => {
+    const room = browserSocket.connectToServer();
+    reconnect = () => Promise.all([browserSocket.close({ code: 1000 }), room.close({ code: 1000 })]);
+    room.onMessage((message) => {
+      if (
+        holdConfirmations &&
+        typeof message === "string" &&
+        message.startsWith(CUSTOM_PREFIX + PAD_SAVED_STATE_PREFIX)
+      ) {
+        confirmations.push(() => browserSocket.send(message));
+        return;
+      }
+      browserSocket.send(message);
+    });
+  });
+
+  await page.goto(`/${slug}`);
+  const status = page.locator("#status");
+  const pad = page.getByRole("textbox", { name: "Pad text" });
+  await expect(status).toHaveAttribute("data-s", "saved");
+  await pad.pressSequentially("A");
+  await expect.poll(() => confirmations.length).toBe(1);
+  await page.clock.fastForward(7_000);
+  await expect(status).toHaveAttribute("data-s", "saving");
+
+  await pad.press("Backspace");
+  await expect.poll(() => padText(pad)).toBe("");
+  await expect.poll(() => confirmations.length).toBe(2);
+  confirmations.shift()!();
+  await page.clock.fastForward(500);
+  await expect(status).toHaveAttribute("data-s", "saving");
+  confirmations.shift()!();
+  await expect(status).toHaveAttribute("data-s", "saved");
+
+  await pad.pressSequentially("B");
+  await expect.poll(() => confirmations.length).toBe(1);
+  await expect(status).toHaveAttribute("data-s", "saving");
+  holdConfirmations = false;
+  if (!reconnect) throw new Error("The editor did not connect to the room.");
+  await reconnect();
+  await expect(status).toHaveAttribute("data-s", "saved");
+  await expect.poll(() => padText(pad)).toBe("B");
+});
+
+test("a slower moderation detail response cannot replace a newer one", async ({ page }) => {
+  const slug = newSlug();
+  const pad = { slug, size: 40, created: 1, last_edit: 1, edits: 1, status: "live", reports: 0 };
+  const oldDetail = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route("**/api/admin/pads?*", (route) => route.fulfill({ json: { pads: [pad] } }));
+  await page.route(`**/api/admin/pads/${slug}`, async (route) => {
+    const older = ++requests === 1;
+    if (older) await oldDetail.promise;
+    const excerpt = older ? "Older excerpt" : "Newer excerpt";
+    await route.fulfill({
+      headers: { "x-fixture-detail": older ? "older" : "newer" },
+      json: { pad, reports: [], excerpt: { excerpt, length: excerpt.length, size: pad.size } },
+    });
+  });
+
+  try {
+    await page.goto("/admin");
+    await page.getByRole("button", { name: slug, exact: true }).click();
+    await expect.poll(() => requests).toBe(1);
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const detail = page.getByRole("region", { name: "Pad details" });
+    await expect(detail.getByText("Newer excerpt")).toBeVisible();
+
+    const oldResponse = page.waitForResponse((response) => response.headers()["x-fixture-detail"] === "older");
+    oldDetail.resolve();
+    await (await oldResponse).finished();
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    await expect(detail.getByText("Newer excerpt")).toBeVisible();
+  } finally {
+    oldDetail.resolve();
+  }
+});
+
 test("a public report reaches moderation and blocking removes the pad", async ({ page }) => {
   const slug = newSlug();
   await page.goto(`/${slug}`);
@@ -98,6 +185,86 @@ test("a public report reaches moderation and blocking removes the pad", async ({
   await expect(notice).toHaveAccessibleDescription(/content policy \(spam\)/);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Back to start" })).toBeFocused();
+});
+
+test("a narrow editor keeps the pad address and save status readable", async ({ page, browser, baseURL }) => {
+  const slug = `${newSlug()}-release-notes`;
+  const peerContext = await browser.newContext({ baseURL });
+  try {
+    const peer = await peerContext.newPage();
+    await peer.goto(`/${slug}`);
+    await page.addInitScript(() => localStorage.setItem("padline:lang", "de"));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/${slug}`);
+    const status = page.locator("#statusText");
+    const address = page.locator("#slugBtn b");
+    await expect(page.locator("#avatars .av")).toHaveCount(2);
+    await expect(status).toHaveText("Gespeichert");
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 640 });
+      await expect(status).toBeInViewport({ ratio: 1 });
+      expect((await status.boundingBox())?.width).toBeGreaterThan(40);
+      expect((await address.boundingBox())?.width).toBeGreaterThan(80);
+    }
+  } finally {
+    await peerContext.close();
+  }
+});
+
+test("the landing address has a useful name and report errors follow their fields", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("textbox", { name: "Pad address", exact: true })).toBeVisible();
+
+  await page.goto("/report");
+  const address = page.getByRole("textbox", { name: "Pad address" });
+  const contact = page.getByRole("textbox", { name: "Your email (optional)" });
+  const send = page.getByRole("button", { name: "Send report" });
+  await send.click();
+  await expect(address).toBeFocused();
+  await expect(address).toHaveAttribute("aria-invalid", "true");
+  await expect(address).toHaveAccessibleDescription("Enter a valid pad address.");
+
+  await address.fill(newSlug());
+  await contact.fill("invalid-email");
+  await send.click();
+  await expect(address).not.toHaveAttribute("aria-invalid", "true");
+  await expect(contact).toBeFocused();
+  await expect(contact).toHaveAttribute("aria-invalid", "true");
+  await expect(contact).toHaveAccessibleDescription("Enter a valid email address.");
+  await contact.clear();
+  await expect(contact).not.toHaveAttribute("aria-invalid", "true");
+  await send.click();
+  await expect(page.getByRole("heading", { name: "Report received" })).toBeVisible();
+});
+
+test("a report completion leaves the landing page in place after leaving the form", async ({ page }) => {
+  const pending = Promise.withResolvers<void>();
+  const requestStarted = Promise.withResolvers<void>();
+  await page.route("**/api/report", async (route) => {
+    requestStarted.resolve();
+    await pending.promise;
+    await route.fulfill({ json: { ok: true } });
+  });
+  try {
+    await page.goto(`/report?pad=${newSlug()}`);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await requestStarted.promise;
+    await page.getByRole("button", { name: "Back to start" }).click();
+    const heading = page.getByRole("heading", { name: "Open an address. Start typing." });
+    await expect(heading).toBeVisible();
+    const response = page.waitForResponse("**/api/report");
+    pending.resolve();
+    await (await response).finished();
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    await expect(heading).toBeVisible();
+  } finally {
+    pending.resolve();
+  }
 });
 
 test("share and menu controls remain reachable in short windows", async ({ page }) => {

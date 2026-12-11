@@ -106,6 +106,7 @@ const table: Table = {
   "r.sending": "Invio",
   "r.err": "Impossibile inviare la segnalazione. Riprova tra un momento.",
   "r.err.pad": "Inserisci un indirizzo di blocco valido.",
+  "r.err.contact": "Inserisci un indirizzo e-mail valido.",
   "r.done.t": "Segnalazione ricevuta",
   "r.done.b":
     "Grazie. Un operatore esamina le segnalazioni a mano. Non diciamo se un blocco esiste né cosa è stato deciso.",
