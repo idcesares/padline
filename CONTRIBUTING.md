@@ -48,7 +48,9 @@ On Linux, use `npx playwright install --with-deps chromium` to install system
 dependencies too. Each run starts the built app on a loopback port and applies
 the D1 migrations to temporary local storage. The moderation flow uses the
 localhost-only admin bypass. CI runs the tests, build and Chromium smoke suite
-on pull requests and pushes to `main`.
+on pull requests and pushes to `main`. A push to `main` that passes is then
+deployed to padline.page; D1 migrations stay manual (see
+[Self-hosting](docs/self-hosting.md#automatic-deploys-padlinepage)).
 
 ## What makes a good contribution
 
