@@ -21,6 +21,7 @@ flowchart LR
 | `shared/slug.ts` | Normalize and validate slugs, the reserved list, random slugs. Used by client and Worker. |
 | `shared/limits.ts` | Every limit, close code and custom message, in one module. |
 | `shared/protocol.ts` | Shared room wire frame types, custom message framing, keepalives, terminal close codes, and awareness timer helper. |
+| `shared/sync-transfer.ts` | Splits large sync replies and updates in the browser and reassembles them per room socket. |
 | `worker/index.ts` | Entry. Host redirect, `/parties` routing, `/api/health`, crawler previews, security headers, the HTML shell. |
 | `worker/pad-room.ts` | `PadRoom`: connections, the Yjs document, persistence, limits, block enforcement, `?op=status`. |
 | `worker/moderation.ts` | `/api/report` and the operator API under `/api/admin/*`: validation, D1 reads and writes, calls to the room. |
@@ -31,6 +32,7 @@ flowchart LR
 | `src/route-loader.ts` | Prevents a delayed route load from mounting after navigation. |
 | `src/landing.ts` | The landing page: address input, "Opens as ..." preview, random address, recent pads. |
 | `src/editor.ts` | The pad, loaded on demand: CodeMirror, Yjs, presence, status, banners, menu, share dialog. |
+| `src/pad-session.ts` | Tracks connectivity, revision confirmation and size warnings for the visible pad. |
 | `src/sync.ts` | Native browser Yjs WebSocket + BroadcastChannel provider with `"ping"`/`"pong"` hibernation keepalives and dead-socket recovery. |
 | `src/preview.ts` | Markdown preview: the editor's Lezer parse rendered with DOM calls and `textContent` only, never as HTML. |
 | `src/about.ts` | The static About page at `/about`. |
@@ -54,7 +56,7 @@ flowchart LR
 
 The room persists the full document state synchronously to SQLite-backed Durable Object KV (`ctx.storage.kv` / `transactionSync`) under the `doc` key, debounced (1 second, at most every 5 seconds) and flushed immediately when a WebSocket closes so edits are not lost to hibernation or eviction. An untouched document performs zero storage writes, so a typo, status probe, or crawler creates nothing. WebSockets use Cloudflare's WebSocket Hibernation API with `"ping"`/`"pong"` auto-response and attachment-backed awareness cleanup across wake cycles.
 
-After committing `doc`, the room broadcasts a confirmation containing a fingerprint of the persisted Yjs state vector and delete set. The editor clears "saving" when the confirmation matches its document. The room also sends its last persisted fingerprint alongside sync so a reconnect can confirm an edit that was already committed. The bare `pad-saved` notification remains available to older connected clients.
+After committing `doc`, the room broadcasts a confirmation containing a fingerprint of the persisted Yjs state vector and delete set. Every document update, including one from another tab, the room or IndexedDB, waits for a matching confirmation. An untouched pad needs no write. A full pad shows "Not synced". The room also sends its last persisted fingerprint alongside sync so a reconnect can confirm an edit that was already committed. The bare `pad-saved` notification remains available to older connected clients.
 
 ### Hitting the size limit
 
@@ -62,7 +64,7 @@ Document growth is checked synchronously on incoming updates as well as on save.
 
 ### Offline
 
-IndexedDB holds the document, so edits made offline are kept and merge on reconnect. The provider reconnects on its own; the status pill and an offline banner say so.
+IndexedDB holds the document, so edits made offline are kept and merge on reconnect. The provider splits large updates and sync replies into messages of at most 256 KiB. The room applies only complete transfers. An interrupted transfer starts over from the next sync handshake ([ADR-0007](adr/0007-bounded-sync-transfers.md)).
 
 ### Blocking
 
@@ -71,6 +73,8 @@ A block is a record under the `blocked` key. The room refuses new connections to
 ### Pad index and admin
 
 After the first non-empty save the room writes one row to the D1 `pads` table (slug, size, created, last edit, edit count), then at most once a minute, with an alarm to flush the last change. The index never holds content. The admin page, behind Cloudflare Access, lists pads from D1 and asks the room for a short excerpt. Clear and block go to the room first; the Worker then writes the `actions` row and the report updates in one D1 batch. A visitor's report goes to `reports` and answers the same way whether or not the pad exists.
+
+The batch guards against overlapping requests. A recorded block takes precedence over a delayed clear and only one block action is logged ([ADR-0008](adr/0008-record-overlapping-room-actions.md)).
 
 The moderation workspace groups pad filters and search with the index, shows
 reports above the live excerpt in the pad details, and gives the action log

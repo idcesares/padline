@@ -168,7 +168,7 @@ const table: Table = {
   "a.done.dismiss": "Signalements écartés.",
   "a.kbd": "↑ ↓ naviguer · / chercher · Échap annuler",
   "st.tooLarge.t": "Modification trop volumineuse",
-  "st.tooLarge.b": "Une seule modification ne peut pas dépasser 256 Ko. Annulez ou découpez le texte, puis rechargez pour vous reconnecter.",
+  "st.tooLarge.b": "Ces modifications sont trop volumineuses pour être synchronisées. Téléchargez une copie, raccourcissez le texte et réessayez.",
   "s.error": "Non synchronisé",
   "e.previewEmpty": "Rien à prévisualiser pour l'instant.",
 };

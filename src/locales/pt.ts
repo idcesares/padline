@@ -168,7 +168,7 @@ const table: Table = {
   "a.done.dismiss": "Denúncias descartadas.",
   "a.kbd": "↑ ↓ mover · / buscar · Esc cancelar",
   "st.tooLarge.t": "Alteração grande demais",
-  "st.tooLarge.b": "Uma única edição não pode passar de 256 KB. Desfaça ou divida o texto e recarregue para reconectar.",
+  "st.tooLarge.b": "As alterações são grandes demais para sincronizar. Baixe uma cópia, reduza o texto e tente novamente.",
   "s.error": "Sem sincronia",
   "e.previewEmpty": "Nada para pré-visualizar ainda.",
 };

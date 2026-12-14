@@ -10,6 +10,9 @@ import { CLOSE, MSG_PAD_SAVED } from "./limits";
 export const MESSAGE_SYNC = 0;
 export const MESSAGE_AWARENESS = 1;
 export const MESSAGE_QUERY_AWARENESS = 3;
+export const MESSAGE_SYNC_PART = 4;
+/** Transient close. The next handshake retries from the current Yjs state vector. */
+export const RESTART_SYNC = 4001;
 
 export const CUSTOM_PREFIX = "__YPS:";
 export const KEEPALIVE_PING = "ping";

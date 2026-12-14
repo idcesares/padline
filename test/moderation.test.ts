@@ -260,6 +260,16 @@ describe("pad index", () => {
     const alarm = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
     expect(alarm).not.toBeNull();
   });
+
+  it("ignores a late index flush once D1 has recorded a block", async () => {
+    const slug = uniqueSlug();
+    await typeInto(slug, "old text");
+    // Model an index write already in flight when the block batch commits.
+    await env.DB.prepare("UPDATE pads SET status = 'blocked', size = 0 WHERE slug = ?").bind(slug).run();
+    const blocked = await padRow(slug);
+    await runInDurableObject(room(slug), (instance: PadRoom) => instance.alarm());
+    expect(await padRow(slug)).toEqual(blocked);
+  });
 });
 
 describe("operator actions", () => {
@@ -378,13 +388,51 @@ describe("operator actions", () => {
     expect(log.results).toEqual([{ action: "block" }]);
   });
 
+  it.each(["clear", "block"])("keeps a block when an earlier %s batch arrives late", async (verb) => {
+    serveJwks();
+    const slug = uniqueSlug();
+    await typeInto(slug, "text");
+    await report({ slug, category: "spam" });
+    // Run a second request after the first room action but before its D1 batch.
+    const db = {
+      exec: env.DB.exec.bind(env.DB),
+      withSession: env.DB.withSession.bind(env.DB),
+      dump: env.DB.dump.bind(env.DB),
+      prepare: env.DB.prepare.bind(env.DB),
+      async batch<T>(statements: D1PreparedStatement[]) {
+        const second = await admin(`pads/${slug}/block`, {
+          method: "POST", body: JSON.stringify({ category: "spam" }),
+        });
+        expect(second.status).toBe(200);
+        await report({ slug, category: "other" });
+        return env.DB.batch<T>(statements);
+      },
+    };
+    const late = await worker.fetch(new Request(`${ORIGIN}/api/admin/pads/${slug}/${verb}`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json", "cf-access-jwt-assertion": token },
+      body: JSON.stringify({ category: "scam" }),
+    }), { ...env, DB: db });
+    expect(late.status).toBe(verb === "clear" ? 200 : 409);
+    expect(await padRow(slug)).toMatchObject({ status: "blocked", size: 0 });
+    const log = await env.DB.prepare("SELECT category FROM actions WHERE slug = ? AND action = 'block'")
+      .bind(slug).all();
+    expect(log.results).toEqual([{ category: verb === "block" ? "scam" : "spam" }]);
+    const clears = await env.DB.prepare("SELECT id FROM actions WHERE slug = ? AND action = 'clear'")
+      .bind(slug).all();
+    expect(clears.results).toHaveLength(verb === "clear" ? 1 : 0);
+    const open = await env.DB.prepare("SELECT category FROM reports WHERE slug = ? AND resolved_at IS NULL")
+      .bind(slug).all();
+    expect(open.results).toEqual([{ category: "other" }]);
+  });
+
   it("repairs the index and logs one block when a retry follows a failed D1 batch", async () => {
     serveJwks();
     const slug = uniqueSlug();
     await typeInto(slug, "reported text");
     expect((await report({ slug, category: "scam" })).status).toBe(200);
 
-    // Abort at the last statement so the real D1 batch must roll back its earlier writes.
+    // Abort the log insert so the real D1 batch must roll back report resolution.
     await env.DB.prepare(`CREATE TRIGGER fail_block_log BEFORE INSERT ON actions
       WHEN NEW.slug = '${slug}' AND NEW.action = 'block'
       BEGIN SELECT RAISE(ABORT, 'test block log failure'); END`).run();
@@ -397,7 +445,7 @@ describe("operator actions", () => {
     }
 
     const publicStatus = () => SELF.fetch(`${ORIGIN}/parties/pad-room/${slug}?op=status`);
-    const originalStatus = await (await publicStatus()).json();
+    const originalStatus = await (await publicStatus()).json<{ removed: { at: number; category: string } }>();
     expect(originalStatus).toEqual({ removed: { category: "scam", at: expect.any(Number) } });
     const detail = () => admin(`pads/${slug}`);
     expect(await (await detail()).json()).toMatchObject({
@@ -410,16 +458,18 @@ describe("operator actions", () => {
     };
     expect(await actions()).toEqual([]);
 
+    // A report filed after the original block is outside its resolution window.
+    await report({ slug, category: "other" });
     expect((await block("spam")).status).toBe(200);
     expect((await block("spam")).status).toBe(409);
     expect(await (await publicStatus()).json()).toEqual(originalStatus);
     expect(await (await detail()).json()).toMatchObject({
       pad: { status: "blocked", size: 0 },
-      reports: [],
+      reports: [expect.objectContaining({ category: "other" })],
       excerpt: null,
     });
     expect(await actions()).toEqual([
-      expect.objectContaining({ action: "block", slug, category: "scam" }),
+      expect.objectContaining({ action: "block", slug, category: "scam", at: originalStatus.removed.at }),
     ]);
   });
 

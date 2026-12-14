@@ -8,15 +8,9 @@ import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
-import {
-  CLOSE,
-  MAX_DOC_BYTES,
-  MSG_PAD_FULL,
-  MSG_PAD_OK,
-  TEXT_KEY,
-} from "../shared/limits";
+import { CLOSE, MAX_DOC_BYTES, TEXT_KEY } from "../shared/limits";
 import { isCategory } from "../shared/moderation";
-import { PAD_SAVED_STATE_PREFIX, padSavedStateMessage } from "../shared/protocol";
+import { PadSession } from "./pad-session";
 import { $, copyText, esc, hostLabel, icon, makeToast } from "./dom";
 import { applyI18n, ensureLocale, formatDate, LANG_NAMES, t } from "./i18n";
 import { renderNotice } from "./notice";
@@ -43,8 +37,6 @@ export type EditorNav = {
   /** Open the report form for this pad. */
   report: () => void;
 };
-
-type Status = "connecting" | "saved" | "saving" | "offline" | "reconnecting" | "error";
 
 const highlight = HighlightStyle.define([
   { tag: tags.heading1, class: "tok-h1" },
@@ -143,16 +135,10 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   // ---------- state ----------
 
   let disposed = false;
-  let wsStatus: "connecting" | "connected" | "disconnected" = "connecting";
-  let everConnected = false;
-  let synced = false;
-  let saving = false;
   let metaTimer: ReturnType<typeof setTimeout> | undefined;
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let typingTimer: ReturnType<typeof setTimeout> | undefined;
   let previewOn = false;
-  let full = false;
-  let tooLarge = false;
   let recorded = false;
   let lastOpener: HTMLElement | null = null;
 
@@ -164,15 +150,9 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
 
   // ---------- status pill and banners ----------
 
-  function currentStatus(): Status {
-    if (tooLarge) return "error";
-    if (!navigator.onLine) return "offline";
-    if (wsStatus === "connected" && synced) return saving ? "saving" : "saved";
-    return everConnected ? "reconnecting" : "connecting";
-  }
-
   function renderStatus() {
-    const s = currentStatus();
+    const { full, tooLarge } = session;
+    const s = session.status(navigator.onLine);
     statusEl.dataset.s = s;
     const label = t(`s.${s}`);
     if (statusText.textContent !== label) statusText.textContent = label;
@@ -195,35 +175,19 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   // ---------- document, persistence, sync ----------
 
   const doc = new Y.Doc();
+  const session = new PadSession(doc, renderStatus);
   const ytext = doc.getText(TEXT_KEY);
   const awareness = new Awareness(doc);
   awareness.setLocalStateField("user", { name: me.name, color: me.color, colorLight: `${me.color}33` });
 
   const idb = new IndexeddbPersistence(`padline:${slug}`, doc);
   const provider = new PadSyncProvider(slug, doc, awareness, {
-    onStatus: (status) => {
-      wsStatus = status;
-      if (status === "connected") everConnected = true;
-      renderStatus();
-    },
+    onStatus: (status) => session.onStatus(status),
     onSync: (isSynced) => {
-      synced = isSynced;
       if (isSynced && ytext.length > 0) record();
-      renderStatus();
+      session.onSync(isSynced);
     },
-    onCustomMessage: (message) => {
-      if (message.startsWith(PAD_SAVED_STATE_PREFIX)) {
-        if (saving && message === padSavedStateMessage(doc)) {
-          saving = false;
-          renderStatus();
-        }
-        return;
-      }
-      if (message === MSG_PAD_FULL) full = true;
-      else if (message === MSG_PAD_OK) full = false;
-      else return;
-      renderStatus();
-    },
+    onCustomMessage: (message) => session.onCustomMessage(message),
     onClose: (event) => {
       if (disposed) return;
       if (event.code === CLOSE.removed) void showRemoved();
@@ -328,13 +292,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
 
   doc.on("update", (_update: Uint8Array, origin: unknown) => {
     schedulePreview();
-    if (origin !== provider) {
-      if (origin !== idb) record();
-      if (!saving) {
-        saving = true;
-        renderStatus();
-      }
-    }
+    if (origin !== provider && origin !== idb) record();
     scheduleMeta();
   });
 
@@ -409,10 +367,8 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   function showTooLarge() {
     // Stop auto-reconnecting so the oversize update does not loop endlessly,
     // while keeping the editor mounted so the visitor can undo or download.
-    tooLarge = true;
-    saving = false;
     provider.disconnect();
-    renderStatus();
+    session.onTooLarge();
   }
 
   // ---------- menu ----------
@@ -579,7 +535,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      toast(full ? t("st.full.t") : t(`s.${currentStatus()}`));
+      toast(session.full ? t("st.full.t") : t(`s.${session.status(navigator.onLine)}`));
       return;
     }
     if (e.key === "Escape") {
@@ -616,10 +572,10 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   const canFade = () =>
     menu.hidden &&
     dialog.hidden &&
-    !full &&
-    !tooLarge &&
+    !session.full &&
+    !session.tooLarge &&
     navigator.onLine &&
-    wsStatus === "connected";
+    session.connected;
 
   cmhost.addEventListener("beforeinput", () => {
     if (!canFade()) return;

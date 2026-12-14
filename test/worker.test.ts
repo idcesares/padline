@@ -21,7 +21,9 @@ import {
   KEEPALIVE_PONG,
   MESSAGE_AWARENESS,
   MESSAGE_SYNC,
+  MESSAGE_SYNC_PART,
 } from "../shared/protocol";
+import { splitSync } from "../shared/sync-transfer";
 import type { PadRoom } from "../worker/pad-room";
 
 const roomUrl = (slug: string, query = "") =>
@@ -166,6 +168,46 @@ describe("room connections", () => {
 });
 
 describe("room sync, persistence and awareness", () => {
+  it("applies a large update only after the final part, including after interruption", async () => {
+    const slug = uniqueSlug();
+    const stub = env.PadRoom.getByName(slug);
+    const text = "Olá 🌍".repeat(40_000);
+    const parts = splitSync(encodeYjsUpdate(makeTextUpdate(text)))!;
+    expect(parts.length).toBe(2);
+    const first = await connect(slug, 0);
+    first.ws.send(parts[0]);
+    first.ws.close();
+    const second = await connect(slug);
+    second.ws.send(parts[1]);
+    expect((await second.closed)?.code).toBe(4001);
+    expect((await stub.adminExcerpt()).length).toBe(0);
+    const retry = await connect(slug, 0);
+    for (const frame of parts) retry.ws.send(frame);
+    await waitUntil(async () => (await stub.adminExcerpt()).length === text.length);
+    retry.ws.close();
+    await waitUntil(async () => runInDurableObject(stub, (_room, state) => state.storage.kv.get("doc") !== undefined));
+    const persisted = await runInDurableObject(stub, (_room, state) => state.storage.kv.get<Uint8Array>("doc"));
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, persisted!);
+    expect(doc.getText(TEXT_KEY).toString()).toBe(text);
+  });
+
+  it("requests a fresh handshake when a transfer ends before the declared Yjs length", async () => {
+    const slug = uniqueSlug();
+    const { ws, closed } = await connect(slug);
+    const parts = splitSync(encodeYjsUpdate(makeTextUpdate("x".repeat(MAX_MESSAGE_BYTES))))!;
+    ws.send(parts[0]);
+    ws.send(parts[1].subarray(0, -1));
+    expect((await closed)?.code).toBe(4001);
+    expect((await env.PadRoom.getByName(slug).adminExcerpt()).length).toBe(0);
+  });
+
+  it("refuses a transfer that declares more parts than a pad can use", async () => {
+    const { ws, closed } = await connect(uniqueSlug());
+    ws.send(new Uint8Array([MESSAGE_SYNC_PART, 0, 255]));
+    expect((await closed)?.code).toBe(CLOSE.tooLarge);
+  });
+
   it("syncs edits between peers and flushes immediately on socket close", async () => {
     const slug = uniqueSlug();
     const a = await connect(slug, 50);

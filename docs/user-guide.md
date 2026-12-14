@@ -50,7 +50,7 @@ The menu switches between light, dark and system themes, and picks the language:
 
 ## Working offline
 
-Every pad you open is cached on your device. If you lose the connection, keep typing: a banner says you are offline, and your edits merge when you reconnect.
+Every pad you open is cached on your device. If you lose the connection, keep typing. Your edits merge when you reconnect, even if they take several messages to send. Each tab shows **Saving** until the room confirms the text you see. A full pad shows **Not synced**. If your changes are too large to sync, download a copy, shorten the text and choose **Try again**.
 
 ## Limits
 

@@ -4,13 +4,14 @@ Exact values. For the reasons, see [ADR-0003](../adr/0003-pad-lifecycle-and-limi
 
 ## Limits
 
-All defined in `shared/limits.ts`.
+The base limits live in `shared/limits.ts`. The framing allowance is in `shared/sync-transfer.ts`.
 
 | Limit | Value | Behavior past it |
 | --- | --- | --- |
 | Document state per pad (`MAX_DOC_BYTES`) | 1 MiB | Room stops saving and broadcasts `pad-full`. |
 | Hard ceiling | 2 MiB | Room refuses edits (read-only). |
-| WebSocket message (`MAX_MESSAGE_BYTES`) | 256 KiB | Connection closes with `1009`. |
+| Incoming WebSocket message (`MAX_MESSAGE_BYTES`) | 256 KiB | Browser splits larger sync replies and updates. The room closes oversized messages with `1009`. |
+| Assembled sync transfer | 1 MiB plus 5 framing bytes | The editor stops syncing and offers recovery. |
 | Live connections per pad (`MAX_CONNECTIONS`) | 50 | Extra connections close with `1013`. |
 | Slug length | 1 to 64 | The address is invalid (`4400`). |
 

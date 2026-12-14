@@ -8,6 +8,8 @@ import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import type * as Y from "yjs";
+import { CLOSE, MAX_MESSAGE_BYTES } from "../shared/limits";
+import { splitSync } from "../shared/sync-transfer";
 import {
   decodeCustomMessage,
   disableAwarenessTimer,
@@ -17,6 +19,7 @@ import {
   MESSAGE_AWARENESS,
   MESSAGE_QUERY_AWARENESS,
   MESSAGE_SYNC,
+  RESTART_SYNC,
 } from "../shared/protocol";
 
 const PING_INTERVAL_MS = 25_000;
@@ -243,10 +246,21 @@ export class PadSyncProvider {
 
   private sendWs(ws: WebSocket | null, payload: string | Uint8Array): void {
     if (!ws || ws.readyState !== this.WS.OPEN) return;
+    const frames = typeof payload !== "string" && payload.length > MAX_MESSAGE_BYTES
+      ? splitSync(payload) : [payload];
+    if (!frames) {
+      this.disconnect();
+      this.callbacks.onClose?.(new CloseEvent("close", { code: CLOSE.tooLarge }));
+      return;
+    }
     try {
-      ws.send(typeof payload === "string" ? payload : (payload as Uint8Array<ArrayBuffer>));
+      for (const frame of frames) {
+        ws.send(typeof frame === "string" ? frame : (frame as Uint8Array<ArrayBuffer>));
+      }
     } catch {
-      /* socket closing */
+      // A partial send leaves the room waiting. Force a new handshake even
+      // when the browser still reports the failed socket as open.
+      if (this.shouldConnect && ws.readyState === this.WS.OPEN) ws.close(RESTART_SYNC, "restart-sync");
     }
   }
 
