@@ -52,6 +52,15 @@ npm run deploy         # build, then deploy the Worker, assets and Durable Objec
 
 `npm run deploy` applies the Durable Object migrations automatically. Your instance is live at `https://padline.<your-subdomain>.workers.dev`.
 
+### Automatic deploys (padline.page)
+
+`padline.page` deploys itself: every push to `main`, a merged pull request included, runs the `Verify` workflow, and its `deploy` job runs `npm run deploy` only after the tests, the build and the browser smoke suite pass ([`.github/workflows/verify.yml`](../.github/workflows/verify.yml)). Deploys never overlap, and the job then checks `https://padline.page/api/health`. It needs two repository secrets:
+
+- `CLOUDFLARE_API_TOKEN`: an account API token from the **Edit Cloudflare Workers** template, scoped to the Padline account and the `padline.page` and `dcesares.dev` zones (the custom domains need Zone > Workers Routes > Edit).
+- `CLOUDFLARE_ACCOUNT_ID`: the account's ID.
+
+The job never applies D1 migrations. A change that adds one in `migrations/` needs `npx wrangler d1 migrations apply padline --remote` before its pull request is merged. The job only runs in `idcesares/padline`, so a fork's `main` never tries to deploy.
+
 Before your first deploy from a fork, edit the `routes` block in [`wrangler.jsonc`](../wrangler.jsonc): it lists `padline.page` and its aliases. Replace them with your own domain, or remove the block to use `workers.dev`. Leave the asset settings alone; they are deliberate ([ADR-0004](adr/0004-cloudflare-native-delivery-and-tests.md)).
 
 ## Moderation setup
@@ -97,7 +106,7 @@ Then open `https://your-domain/test-pad` in two browsers, type in one, and confi
 
 ## Upgrade
 
-Pull, then `npm install`, `npm test`, `npm run build`, `npm run deploy`. Read any new ADRs first; Durable Object migrations in `wrangler.jsonc` are append-only, so never edit or reorder an applied entry.
+Pull, then `npm install`, `npm test`, `npm run build`, `npm run deploy`. On `padline.page`, merging to `main` does the last three for you. Read any new ADRs first; Durable Object migrations in `wrangler.jsonc` are append-only, so never edit or reorder an applied entry.
 
 ## Troubleshooting
 
