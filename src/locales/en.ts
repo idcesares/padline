@@ -169,7 +169,7 @@ export const en = {
   "a.done.dismiss": "Reports dismissed.",
   "a.kbd": "↑ ↓ move · / search · Esc cancel",
   "st.tooLarge.t": "Change is too large",
-  "st.tooLarge.b": "A single edit cannot exceed 256 KB. Undo or split the paste, then reload to reconnect.",
+  "st.tooLarge.b": "These changes are too large to sync. Download a copy, shorten the text, then try again.",
   "s.error": "Not synced",
   "e.previewEmpty": "Nothing to preview yet.",
 } as const;

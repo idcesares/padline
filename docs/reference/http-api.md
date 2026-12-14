@@ -48,7 +48,7 @@ Every call needs a valid Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`); with
 
 A slug that is invalid or has a malformed percent-escape is `400` `{"error":"invalid-slug"}`.
 
-If the room acted but the database write failed, the answer is `503` and the action stays in effect. Repeating a `block` then finishes the record, using the category the room kept.
+If the room acted but the database write failed, the answer is `503` and the action stays in effect. Repeating a `block` then finishes the record using the original category and date. Of two overlapping block requests, only the first to record the block returns `200`. A duplicate returns `409`. A clear already performed by the room can finish after a block without changing the blocked index entry.
 
 ## Pad room
 
@@ -76,6 +76,8 @@ Speaks the Yjs sync and awareness binary protocol (`y-protocols`), plus `__YPS:`
 
 Invalid or reserved slugs are closed with `4400` directly by the Worker before touching a room. Upgrade bursts past 60/min per IP are answered with `429` (`Retry-After: 60`) before touching a room. Valid slugs are accepted by the room only if the pad is not blocked and the room has fewer than 50 connections.
 
+For browser-to-room sync step 2 and update messages over 256 KiB, each binary part starts with three bytes giving the type (`4`), zero-based part number, and part count. The remaining bytes carry the original framed message in order. All parts except the last fill 256 KiB including the header. The assembled message fits within 1 MiB plus five framing bytes. A new connection always starts a fresh handshake.
+
 #### Close codes
 
 | Code | Reason string | Meaning |
@@ -83,7 +85,8 @@ Invalid or reserved slugs are closed with `4400` directly by the Worker before t
 | `4400` | `invalid-slug` | The slug is invalid or reserved. |
 | `4404` | `pad-removed` | The pad is blocked. Ask `?op=status` for the category and date. |
 | `1013` | `pad-busy` | The room is at its connection cap. Retry later. |
-| `1009` | `message-too-large` | A message exceeded 256 KiB. |
+| `1009` | `message-too-large` | An incoming message exceeded 256 KiB or the transfer exceeded its size limit. |
+| `4001` | `restart-sync` | An incomplete or out-of-order transfer needs a new handshake. The browser reconnects automatically. |
 
 #### Custom messages
 

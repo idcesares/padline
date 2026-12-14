@@ -168,7 +168,7 @@ const table: Table = {
   "a.done.dismiss": "Segnalazioni archiviate.",
   "a.kbd": "↑ ↓ spostare · / cercare · Esc annullare",
   "st.tooLarge.t": "Modifica troppo grande",
-  "st.tooLarge.b": "Una singola modifica non può superare i 256 KB. Annulla o dividi il testo, poi ricarica per riconnetterti.",
+  "st.tooLarge.b": "Le modifiche sono troppo grandi per la sincronizzazione. Scarica una copia, accorcia il testo e riprova.",
   "s.error": "Non sincronizzato",
   "e.previewEmpty": "Ancora nulla da visualizzare in anteprima.",
 };

@@ -168,7 +168,7 @@ const table: Table = {
   "a.done.dismiss": "Meldungen verworfen.",
   "a.kbd": "↑ ↓ bewegen · / suchen · Esc abbrechen",
   "st.tooLarge.t": "Änderung zu groß",
-  "st.tooLarge.b": "Eine einzelne Änderung darf 256 KB nicht überschreiten. Mach sie rückgängig oder teile den Text und lade neu, um dich wieder zu verbinden.",
+  "st.tooLarge.b": "Die Änderungen sind zu groß für die Synchronisierung. Lade eine Kopie herunter, kürze den Text und versuche es erneut.",
   "s.error": "Nicht synchron",
   "e.previewEmpty": "Noch nichts für die Vorschau.",
 };

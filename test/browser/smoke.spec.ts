@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { text } from "node:stream/consumers";
 import { expect, test, type Locator } from "@playwright/test";
-import { CUSTOM_PREFIX, PAD_SAVED_STATE_PREFIX } from "../../shared/protocol";
+import { CUSTOM_PREFIX, MESSAGE_SYNC_PART, PAD_SAVED_STATE_PREFIX } from "../../shared/protocol";
+import { MAX_MESSAGE_BYTES, MSG_PAD_FULL, MSG_PAD_OK } from "../../shared/limits";
 
 test.use({
   baseURL: async ({}, use) => {
@@ -64,6 +66,107 @@ test("two devices converge and save after an offline edit", async ({ page, brows
   } finally {
     await otherContext.close();
   }
+});
+
+test("large offline edits survive an interrupted transfer and reach a fresh device", async ({ page, browser, baseURL }) => {
+  const slug = newSlug();
+  let offline = false;
+  let interrupted = false;
+  let largest = 0;
+  let disconnect!: () => Promise<void[]>;
+  await page.routeWebSocket(`**/parties/pad-room/${slug}`, (client) => {
+    if (offline) return client.close({ code: 1000 });
+    const room = client.connectToServer();
+    const close = () => Promise.all([client.close({ code: 1000 }), room.close({ code: 1000 })]);
+    disconnect = close;
+    let cut = false;
+    client.onMessage((message) => {
+      if (cut) return;
+      room.send(message);
+      if (typeof message === "string") return;
+      largest = Math.max(largest, message.length);
+      if (!interrupted && message[0] === MESSAGE_SYNC_PART) {
+        interrupted = cut = true;
+        void close();
+      }
+    });
+  });
+  await page.goto(`/${slug}`);
+  const status = page.locator("#status");
+  await expect(status).toHaveAttribute("data-s", "saved");
+  offline = true;
+  await page.context().setOffline(true);
+  await disconnect();
+  await expect(status).toHaveAttribute("data-s", "offline");
+  const pad = page.getByRole("textbox", { name: "Pad text" });
+  await pad.focus();
+  let expected = "";
+  for (let i = 0; i < 5; i++) {
+    const chunk = (`${i}` + "x".repeat(62) + "\n").repeat(1024);
+    await pad.evaluate((editor, value) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", value);
+      editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    }, chunk);
+    expected += chunk;
+  }
+  offline = false;
+  await page.context().setOffline(false);
+  await expect.poll(() => interrupted).toBe(true);
+  await expect(status).toHaveAttribute("data-s", "saved", { timeout: 15_000 });
+  expect(largest).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+  const fresh = await browser.newContext({ baseURL });
+  try {
+    const other = await fresh.newPage();
+    await other.goto(`/${slug}`);
+    await expect(other.locator("#status")).toHaveAttribute("data-s", "saved");
+    // Download reads all of Y.Text, including lines outside CodeMirror's viewport.
+    await other.locator("#moreBtn").click();
+    const download = other.waitForEvent("download");
+    await other.locator('[data-act="txt"]').click();
+    const received = await text(await (await download).createReadStream());
+    expect(received.length).toBe(expected.length);
+    expect(received).toBe(expected);
+  } finally {
+    await fresh.close();
+  }
+});
+
+test("sibling tabs wait for the same durable revision and respect the full warning", async ({ page, context }) => {
+  const slug = newSlug();
+  const sibling = await context.newPage();
+  const confirmations: (() => void)[] = [];
+  const notify: ((message: string) => void)[] = [];
+  await context.routeWebSocket(`**/parties/pad-room/${slug}`, (client) => {
+    const room = client.connectToServer();
+    notify.push((message) => client.send(CUSTOM_PREFIX + message));
+    room.onMessage((message) => {
+      if (typeof message === "string" && message.startsWith(CUSTOM_PREFIX + PAD_SAVED_STATE_PREFIX)) {
+        confirmations.push(() => client.send(message));
+      } else client.send(message);
+    });
+  });
+  const tabs = [page, sibling];
+  const check = async (state: string) => {
+    for (const tab of tabs) await expect(tab.locator("#status")).toHaveAttribute("data-s", state);
+  };
+  await Promise.all(tabs.map((tab) => tab.goto(`/${slug}`)));
+  await check("saved");
+  const pad = page.getByRole("textbox", { name: "Pad text" });
+  await pad.pressSequentially("A");
+  await expect.poll(() => padText(sibling.getByRole("textbox", { name: "Pad text" }))).toBe("A");
+  await check("saving");
+  await expect.poll(() => confirmations.length).toBe(2);
+  await pad.pressSequentially("B");
+  await expect.poll(() => confirmations.length).toBe(4);
+  confirmations.splice(0, 2).forEach((send) => send());
+  await check("saving");
+  notify.forEach((send) => send(MSG_PAD_FULL));
+  await check("error");
+  notify.forEach((send) => send(MSG_PAD_OK));
+  await check("saving");
+  confirmations.forEach((send) => send());
+  await check("saved");
 });
 
 test("the editor waits for the room to confirm the latest edit", async ({ page }) => {

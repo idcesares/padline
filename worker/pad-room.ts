@@ -23,9 +23,12 @@ import {
   MESSAGE_AWARENESS,
   MESSAGE_QUERY_AWARENESS,
   MESSAGE_SYNC,
+  MESSAGE_SYNC_PART,
   padSavedStateMessage,
+  RESTART_SYNC,
 } from "../shared/protocol";
 import { isValidSlug } from "../shared/slug";
+import { SyncTransfers } from "../shared/sync-transfer";
 
 export type Env = Omit<Cloudflare.Env, "ACCESS_TEAM_DOMAIN" | "ACCESS_AUD" | "ADMIN_DEV_BYPASS"> & {
   ACCESS_TEAM_DOMAIN?: string;
@@ -59,11 +62,8 @@ const UPSERT_PAD = `
     size = excluded.size,
     last_edit = excluded.last_edit,
     edits = edits + 1,
-    status = CASE
-      WHEN status = 'blocked' THEN status
-      WHEN ?4 = 1 AND status = 'emptied' THEN status
-      ELSE 'live'
-    END`;
+    status = CASE WHEN ?4 = 1 AND status = 'emptied' THEN status ELSE 'live' END
+  WHERE status <> 'blocked'`;
 
 /**
  * Past this the room stops accepting edits altogether. Between MAX_DOC_BYTES
@@ -144,6 +144,7 @@ export class PadRoom extends DurableObject<Env> {
   private dirtySince = 0;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private savedState: string | null = null;
+  private readonly transfers = new SyncTransfers();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -409,19 +410,21 @@ export class PadRoom extends DurableObject<Env> {
    * The block: the stored text is gone, the slug answers 4404 from now on, and
    * every open connection is closed with it. Nothing else decides this.
    */
-  async adminBlock(category: string): Promise<{ done: boolean; category: string }> {
+  async adminBlock(category: string): Promise<BlockRecord> {
     // A second block must not overwrite the first record's category and date.
     if (this.blocked) {
       const kept = this.ctx.storage.kv.get<BlockRecord>(BLOCKED_KEY);
-      return { done: false, category: kept?.category ?? category };
+      if (!kept) throw new Error("Missing room block record");
+      return kept;
     }
     this.clearSaveTimer();
     this.dirty = false;
     this.blocked = true;
     this.overCap = false;
     this.hardFrozen = false;
+    const block = { at: Date.now(), category };
     this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.kv.put<BlockRecord>(BLOCKED_KEY, { at: Date.now(), category });
+      this.ctx.storage.kv.put<BlockRecord>(BLOCKED_KEY, block);
       this.ctx.storage.kv.delete(DOC_KEY);
       this.ctx.storage.kv.delete(OVER_CAP_KEY);
       this.ctx.storage.kv.delete(LAST_INDEX_AT_KEY);
@@ -431,7 +434,7 @@ export class PadRoom extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       closeQuietly(ws, CLOSE.removed, "pad-removed");
     }
-    return { done: true, category };
+    return block;
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -514,7 +517,15 @@ export class PadRoom extends DurableObject<Env> {
     if (typeof message === "string") return;
 
     try {
-      const decoder = decoding.createDecoder(new Uint8Array(message));
+      let bytes = new Uint8Array(message);
+      if (bytes[0] === MESSAGE_SYNC_PART) {
+        const result = this.transfers.receive(ws, bytes);
+        if (result === "pending") return;
+        if (result === "restart") return closeQuietly(ws, RESTART_SYNC, "restart-sync");
+        if (result === "too-large") return closeQuietly(ws, CLOSE.tooLarge, "message-too-large");
+        bytes = result;
+      }
+      const decoder = decoding.createDecoder(bytes);
       const messageType = decoding.readVarUint(decoder);
 
       if (messageType === MESSAGE_SYNC) {
@@ -628,6 +639,7 @@ export class PadRoom extends DurableObject<Env> {
     reason: string,
     _wasClean: boolean,
   ): Promise<void> {
+    this.transfers.discard(ws);
     this.broadcastAwarenessRemoval(ws);
     closeQuietly(ws, code, reason);
     // Flush any debounced edit before the room can hibernate or be evicted.
@@ -635,6 +647,7 @@ export class PadRoom extends DurableObject<Env> {
   }
 
   override async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
+    this.transfers.discard(ws);
     this.broadcastAwarenessRemoval(ws);
     if (this.dirty) await this.onSave();
   }

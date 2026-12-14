@@ -255,42 +255,22 @@ async function adminResponse(request: Request, env: Env): Promise<Response> {
         if (!known) return json({ error: "not-found" }, 404);
         const { size, blocked } = await roomOf(env, slug).adminClear();
         if (blocked) return json({ error: "blocked" }, 409);
-        await env.DB.batch([
-          env.DB.prepare(
-            "UPDATE pads SET status = 'emptied', size = ?2 WHERE slug = ?1",
-          ).bind(slug, size),
-          resolveReports(env, slug, now),
-          logAction(env, now, "clear", slug, null),
-        ]);
+        await recordRoomAction(env, slug, { action: "clear", at: now, size });
         return json({ ok: true });
       }
 
       if (request.method === "POST" && verb === "block") {
         const body = await readJson(request);
         if (!body || !isCategory(body.category)) return json({ error: "invalid-category" }, 400);
-        const { done, category } = await roomOf(env, slug).adminBlock(body.category);
-        if (!done) {
-          // Already blocked in the room. If the index agrees, nothing to do; if it does
-          // not (an earlier write failed with 503), fall through and finish the record.
-          const row = await env.DB.prepare("SELECT status FROM pads WHERE slug = ?").bind(slug).first<{ status: string }>();
-          if (row?.status === "blocked") return json({ error: "blocked" }, 409);
-        }
-        await env.DB.batch([
-          env.DB.prepare(
-            `INSERT INTO pads (slug, size, created, last_edit, edits, status)
-             VALUES (?1, 0, ?2, ?2, 0, 'blocked')
-             ON CONFLICT (slug) DO UPDATE SET status = 'blocked', size = 0`,
-          ).bind(slug, now),
-          resolveReports(env, slug, now),
-          logAction(env, now, "block", slug, category),
-        ]);
-        return json({ ok: true });
+        const block = await roomOf(env, slug).adminBlock(body.category);
+        const recorded = await recordRoomAction(env, slug, { action: "block", ...block });
+        return recorded ? json({ ok: true }) : json({ error: "blocked" }, 409);
       }
 
       if (request.method === "POST" && verb === "dismiss") {
         await env.DB.batch([
           resolveReports(env, slug, now),
-          logAction(env, now, "dismiss", slug, null),
+          logAction(env, now, "dismiss", slug),
         ]);
         return json({ ok: true });
       }
@@ -303,6 +283,45 @@ async function adminResponse(request: Request, env: Env): Promise<Response> {
   return json({ error: "not-found" }, 404);
 }
 
+// Check the index inside the same batch that records the room outcome. A retry
+// can repair an absent block record, but two batches cannot both claim it.
+const NO_BLOCK_ROW = "NOT EXISTS (SELECT 1 FROM pads WHERE slug = ?1 AND status = 'blocked')";
+
+async function recordRoomAction(
+  env: Env,
+  slug: string,
+  result: { action: "clear"; at: number; size: number } | { action: "block"; at: number; category: string },
+): Promise<boolean> {
+  const resolve = env.DB.prepare(
+    `UPDATE reports SET resolved_at = ?2
+     WHERE slug = ?1 AND created <= ?2 AND resolved_at IS NULL AND ${NO_BLOCK_ROW}`,
+  ).bind(slug, result.at);
+  if (result.action === "clear") {
+    // The room really did clear the text. Log it even if a later block won.
+    await env.DB.batch([
+      resolve,
+      env.DB.prepare(
+        "UPDATE pads SET status = 'emptied', size = ?2 WHERE slug = ?1 AND status <> 'blocked'",
+      ).bind(slug, result.size),
+      logAction(env, result.at, "clear", slug),
+    ]);
+    return true;
+  }
+  const [, log] = await env.DB.batch([
+    resolve,
+    env.DB.prepare(
+      `INSERT INTO actions (slug, at, action, category)
+       SELECT ?1, ?2, 'block', ?3 WHERE ${NO_BLOCK_ROW}`,
+    ).bind(slug, result.at, result.category),
+    env.DB.prepare(
+      `INSERT INTO pads (slug, size, created, last_edit, edits, status)
+       VALUES (?1, 0, ?2, ?2, 0, 'blocked')
+       ON CONFLICT (slug) DO UPDATE SET status = 'blocked', size = 0 WHERE status <> 'blocked'`,
+    ).bind(slug, result.at),
+  ]);
+  return log.meta.changes === 1;
+}
+
 const resolveReports = (env: Env, slug: string, now: number) =>
   env.DB.prepare(
     "UPDATE reports SET resolved_at = ?2 WHERE slug = ?1 AND resolved_at IS NULL",
@@ -311,10 +330,9 @@ const resolveReports = (env: Env, slug: string, now: number) =>
 const logAction = (
   env: Env,
   now: number,
-  action: "clear" | "block" | "dismiss",
+  action: "clear" | "dismiss",
   slug: string,
-  category: string | null,
 ) =>
   env.DB.prepare(
-    "INSERT INTO actions (at, action, slug, category) VALUES (?, ?, ?, ?)",
-  ).bind(now, action, slug, category);
+    "INSERT INTO actions (at, action, slug) VALUES (?, ?, ?)",
+  ).bind(now, action, slug);

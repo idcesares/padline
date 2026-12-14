@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
-import { CLOSE, MSG_PAD_FULL, MSG_PAD_SAVED, TEXT_KEY } from "../../shared/limits";
+import { CLOSE, MAX_DOC_BYTES, MAX_MESSAGE_BYTES, MSG_PAD_FULL, MSG_PAD_SAVED, TEXT_KEY } from "../../shared/limits";
 import {
   encodeCustomMessage,
   KEEPALIVE_PING,
@@ -70,6 +70,77 @@ afterEach(() => {
 });
 
 describe("PadSyncProvider", () => {
+  it("bounds live edits and reconnect replies even when Yjs combines several small edits", () => {
+    const doc = new Y.Doc();
+    const provider = new PadSyncProvider("large", doc, new Awareness(doc), {}, {
+      WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+      disableBroadcastChannel: true,
+    });
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const text = doc.getText(TEXT_KEY);
+    const chunk = "x".repeat(64 * 1024);
+    for (let i = 0; i < 5; i++) text.insert(text.length, chunk);
+    const step1 = encoding.createEncoder();
+    encoding.writeVarUint(step1, MESSAGE_SYNC);
+    syncProtocol.writeSyncStep1(step1, new Y.Doc());
+    ws.sent.length = 0;
+    ws.receive(encoding.toUint8Array(step1));
+    expect(ws.sent.length).toBeGreaterThan(1);
+    for (const part of ws.sent) expect((part as Uint8Array).byteLength).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+    ws.sent.length = 0;
+    text.insert(text.length, chunk.repeat(5));
+    expect(ws.sent.length).toBeGreaterThan(1);
+    for (const part of ws.sent) expect((part as Uint8Array).byteLength).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+    provider.destroy();
+    doc.destroy();
+  });
+
+  it("restarts sync if a socket fails while sending part of an update", () => {
+    const doc = new Y.Doc();
+    const provider = new PadSyncProvider("interrupted", doc, new Awareness(doc), {}, {
+      WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+      disableBroadcastChannel: true,
+    });
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    const send = ws.send.bind(ws);
+    vi.spyOn(ws, "send").mockImplementationOnce(send).mockImplementationOnce(() => {
+      throw new Error("send failed");
+    });
+    doc.getText(TEXT_KEY).insert(0, "x".repeat(MAX_MESSAGE_BYTES));
+    vi.advanceTimersByTime(1000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const retry = FakeWebSocket.instances[1];
+    retry.open();
+    retry.sent.length = 0;
+    const step1 = encoding.createEncoder();
+    encoding.writeVarUint(step1, MESSAGE_SYNC);
+    syncProtocol.writeSyncStep1(step1, new Y.Doc());
+    retry.receive(encoding.toUint8Array(step1));
+    expect(retry.sent).toHaveLength(2);
+    provider.destroy();
+    doc.destroy();
+  });
+
+  it("keeps an untransferable edit available locally and stops retrying", () => {
+    const doc = new Y.Doc();
+    const onClose = vi.fn();
+    const provider = new PadSyncProvider("oversize", doc, new Awareness(doc), { onClose }, {
+      WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+      disableBroadcastChannel: true,
+    });
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    doc.getText(TEXT_KEY).insert(0, "x".repeat(MAX_DOC_BYTES + 1));
+    expect(onClose).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: CLOSE.tooLarge }));
+    expect(doc.getText(TEXT_KEY).length).toBe(MAX_DOC_BYTES + 1);
+    vi.advanceTimersByTime(10_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    provider.destroy();
+    doc.destroy();
+  });
+
   it("completes Yjs sync handshake, handles custom room messages, and answers awareness queries", () => {
     const doc = new Y.Doc();
     const awareness = new Awareness(doc);
