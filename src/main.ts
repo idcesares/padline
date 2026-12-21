@@ -1,3 +1,7 @@
+// Self-hosted so no visitor request goes to a third party (docs/reference/configuration.md).
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./style.css";
 import { checkSlug, normalizeSlug } from "../shared/slug";
 import { mountAbout } from "./about";

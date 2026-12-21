@@ -100,9 +100,9 @@ function csp(hostname: string): string {
   return [
     "default-src 'self'",
     "script-src 'self'",
-    // Google Fonts serves the stylesheet and the font files (docs/design).
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
+    // Fonts are bundled from @fontsource-variable (src/main.ts); no third party.
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'",
     "img-src 'self' data: blob:",
     // Explicit wss entry: not every browser maps same-origin ws under 'self'.
     `connect-src 'self' wss://${hostname}`,

@@ -27,9 +27,9 @@
   --p5: #0b6fa8;
   --demo-badge-ink: #ffffff;
   --shadow: 0 1px 2px rgb(18 21 29 / 0.06), 0 18px 40px -12px rgb(18 21 29 / 0.22);
-  --f-ui: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --f-display: "Bricolage Grotesque", "Geist", system-ui, sans-serif;
-  --f-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --f-ui: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-display: "Bricolage Grotesque Variable", "Geist Variable", system-ui, sans-serif;
+  --f-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

@@ -61,7 +61,7 @@ Workers observability is enabled in `wrangler.jsonc` with `redact_query_string: 
 ## Headers
 
 - Security headers on Worker responses: `x-content-type-options: nosniff`, `referrer-policy: no-referrer`.
-- In production only: `strict-transport-security: max-age=31536000; includeSubDomains` and a Content Security Policy (`script-src 'self'`; styles and fonts from `self` and Google Fonts; `connect-src 'self'` plus `wss://<host>`; `frame-ancestors 'none'`).
+- In production only: `strict-transport-security: max-age=31536000; includeSubDomains` and a Content Security Policy (`script-src 'self'`; styles and fonts from `self` only, the fonts being bundled from `@fontsource-variable`; `connect-src 'self'` plus `wss://<host>`; `frame-ancestors 'none'`).
 - `/assets/*` bypasses the Worker, so `public/_headers` sets its cache and security headers.
 
 ## Public files

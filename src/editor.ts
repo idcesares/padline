@@ -1,7 +1,7 @@
 import { defaultKeymap } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Compartment, EditorState } from "@codemirror/state";
+import { markdownKeymap, markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";
+import { HighlightStyle, LanguageSupport, syntaxHighlighting } from "@codemirror/language";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
@@ -306,7 +306,13 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
         keymap.of([...yUndoManagerKeymap, ...defaultKeymap]),
         drawSelection(),
         EditorView.lineWrapping,
-        markdown({ base: markdownLanguage }),
+        // The language alone, not markdown(): that helper also bundles HTML,
+        // CSS and JavaScript support for embedded code (about a third of this
+        // chunk). Its list-continuation keymap and paste-a-URL-as-a-link
+        // handler are added back on their own.
+        new LanguageSupport(markdownLanguage),
+        Prec.high(keymap.of(markdownKeymap)),
+        pasteURLAsLink,
         syntaxHighlighting(highlight),
         placeholderSlot.of(placeholder(t("e.ph"))),
         yCollab(ytext, awareness),

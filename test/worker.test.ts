@@ -370,6 +370,14 @@ describe("room status and Worker HTTP surface", () => {
     }
   });
 
+  it("serves fonts and styles from the app's own origin only", async () => {
+    const res = await SELF.fetch("https://padline.page/");
+    const policy = res.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain("style-src 'self' 'unsafe-inline';");
+    expect(policy).toContain("font-src 'self';");
+    expect(policy).not.toMatch(/googleapis|gstatic/);
+  });
+
   it("serves indexable HTML with /about canonical to crawlers", async () => {
     const res = await SELF.fetch("https://padline.page/about", {
       headers: { "user-agent": "ClaudeBot/1.0" },

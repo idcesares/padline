@@ -443,3 +443,38 @@ test("printing a long pad includes every line and leaves out the editor controls
   await expect(sheet.locator(".print-text")).toHaveCount(0);
   await endPrint();
 });
+
+test("Enter continues a Markdown list and Backspace ends it", async ({ page }) => {
+  await page.goto(`/${newSlug()}`);
+  const pad = page.getByRole("textbox", { name: "Pad text" });
+  await pad.click();
+  await page.keyboard.type("- one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("[ ] task");
+  await expect.poll(() => padText(pad)).toBe("- one- two- [ ] task");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("after");
+  // Backspace on an empty continued item removes its marker, keeping the indent.
+  await expect.poll(() => pad.evaluate((editor) =>
+    Array.from(editor.querySelectorAll(".cm-line"), (line) => line.textContent).join("\n"),
+  )).toMatch(/^- one\n- two\n- \[ \] task\n\s*after$/);
+});
+
+test("pasting a URL over selected text makes a Markdown link", async ({ page }) => {
+  await page.goto(`/${newSlug()}`);
+  const pad = page.getByRole("textbox", { name: "Pad text" });
+  await pad.click();
+  await page.keyboard.type("see docs");
+  await page.keyboard.down("Shift");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.up("Shift");
+  await pad.evaluate((editor) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "https://example.com/docs");
+    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(() => padText(pad)).toBe("see [docs](https://example.com/docs)");
+});

@@ -103,7 +103,7 @@ The admin screen in the design mockup shows the earlier layout.
 - Pads are public. The boundary that matters is the room: it enforces slug validity, blocks, the connection cap, the message size and the document size.
 - The Worker pre-validates slugs and public HTTP operations on `/parties/pad-room/*` before touching any Durable Object, so invalid addresses, reserved slugs, and `admin-*` probes never instantiate a room.
 - `/admin` and `/api/admin/*` require a valid Access JWT checked in the Worker, and same-origin `Origin` on `POST`. With the Access variables empty they answer `403`.
-- The Content Security Policy forbids inline scripts; styles and fonts may come from Google Fonts. HSTS and the CSP are set in production only.
+- The Content Security Policy forbids inline scripts, and every script, style and font comes from the app's own origin: the fonts are bundled ([ADR-0009](adr/0009-first-party-assets-and-a-lean-editor.md)). HSTS and the CSP are set in production only.
 - Pad content never appears in logs or in link previews: the preview for a crawler is generic.
 
 ## Tests
