@@ -1,6 +1,7 @@
-# Backlog before the first deploy
+# Backlog
 
 What is known to be unfinished or unchecked. Remove an item when it is done.
+padline.page has been live since 2026-11-01; deploys are manual (`npm run deploy`).
 
 ## Manual checks still pending
 
@@ -52,11 +53,13 @@ Stays inside the ADR-0002 cap: counts and a fifth list filter, no cases, exports
 
 ## Known gaps
 
+- Cloudflare injects two scripts into production pages that the CSP blocks, so neither runs and each logs a console error: the Web Analytics beacon (`static.cloudflareinsights.com`) and the inline JavaScript-detections script (`__CF$cv$params`). Found 2026-12-21. Decide per zone setting: turn it off, or widen the CSP with a superseding ADR (ADR-0009).
+- Printing (2026-12-21): the browser suite checks that the print sheet holds the whole pad and hides the controls; Chromium PDF output was checked by eye (300-line pad, 8 A4 pages, dark theme prints light). Firefox and Safari print were not checked.
 - The browser smoke suite uses the localhost admin bypass. Signing in through production Cloudflare Access is a separate manual check.
 - The preview shows single line breaks as breaks, unlike strict Markdown. Deliberate.
 - The mobile action bar uses one labeled Preview toggle where the mockup shows the Edit and Preview choices side by side.
 
-## Before the first deploy
+## Before the first deploy (done)
 
 Each needs an explicit go-ahead from the operator.
 

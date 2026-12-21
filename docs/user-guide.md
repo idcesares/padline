@@ -44,6 +44,10 @@ In a short window, scroll inside Share to reach the QR code or inside More to re
 
 Open the menu and choose **Download .md** or **Download .txt** to save the pad's text.
 
+## Print
+
+Use your browser's Print command. The whole pad prints on light paper, without the top bar or buttons, under a line with its address. While editing, it prints the text as you typed it; with **Preview** on, it prints the formatted Markdown, with each web link's address after it.
+
 ## Theme and language
 
 The menu switches between light, dark and system themes, and picks the language: English, Português, Español, Français, Deutsch or Italiano. Both are remembered on your device. On a first visit the language follows your browser's preferred languages, falling back to English.

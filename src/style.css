@@ -27,9 +27,9 @@
   --p5: #0b6fa8;
   --demo-badge-ink: #ffffff;
   --shadow: 0 1px 2px rgb(18 21 29 / 0.06), 0 18px 40px -12px rgb(18 21 29 / 0.22);
-  --f-ui: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --f-display: "Bricolage Grotesque", "Geist", system-ui, sans-serif;
-  --f-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --f-ui: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-display: "Bricolage Grotesque Variable", "Geist Variable", system-ui, sans-serif;
+  --f-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -1508,6 +1508,108 @@ html[lang="fr"] .menu .seg button {
 .form .help.err:empty {
   min-height: 0;
   margin: 0;
+}
+
+/* ---------- print ----------
+   The editor prints #printSheet, which src/editor.ts fills from the whole
+   document on beforeprint: CodeMirror only draws the lines in view. Every
+   screen prints on light paper whatever the theme, in normal page flow. */
+.print-sheet {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+  /* Matches the specificity of both dark-theme selectors above. */
+  :root,
+  :root[data-theme],
+  :root:not([data-theme="light"]) {
+    --paper: #ffffff;
+    --paper-2: #ffffff;
+    --line: #d5dae4;
+    --line-2: #b9c0cf;
+    --ink: #000000;
+    --ink-2: #2e3446;
+    --ink-3: #50586c;
+    --accent: #2f46e6;
+    --accent-ink: #ffffff;
+    --accent-soft: #e6eafe;
+    color-scheme: light;
+  }
+  html,
+  body,
+  #app {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  .screen {
+    position: static;
+    overflow: visible;
+  }
+  .toast,
+  .dialog,
+  .menu,
+  .scrim {
+    display: none !important;
+  }
+  .ed > :not(.print-sheet) {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block;
+  }
+  .print-head {
+    margin: 0 0 18px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+    font: 0.75rem var(--f-mono);
+    color: var(--ink-3);
+  }
+  .print-text {
+    margin: 0;
+    font: 11pt/1.6 var(--f-ui);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .print-sheet .md {
+    max-width: none;
+    font-size: 11pt;
+    line-height: 1.6;
+  }
+  .md h1,
+  .md h2,
+  .md h3,
+  .md h4,
+  .md h5,
+  .md h6 {
+    break-after: avoid;
+  }
+  .md pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: visible;
+  }
+  .md pre,
+  .md blockquote,
+  .md tr,
+  .md img {
+    break-inside: avoid;
+  }
+  .md .tbl {
+    overflow: visible;
+  }
+  .md a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    color: var(--ink-3);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+  .md li.task .cb {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
