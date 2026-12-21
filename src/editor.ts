@@ -107,6 +107,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
         <div class="qr"><div class="tile" id="qrTile"></div><p data-i18n="sh.scan"></p></div>
       </div>
       <div class="toast" id="toast" role="status" hidden></div>
+      <div class="print-sheet" id="printSheet"></div>
     </section>`;
 
   const screen = $("#edScreen", app);
@@ -120,6 +121,7 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   const mdEl = $("#md", app);
   const pvBtn = $<HTMLButtonElement>("#pvBtn", app);
   const cmhost = $("#cmhost", app);
+  const printSheet = $("#printSheet", app);
   const meta = $("#meta", app);
   const statusEl = $("#status", app);
   const statusText = $("#statusText", app);
@@ -237,6 +239,35 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
   }
 
   pvBtn.addEventListener("click", () => setPreview(!previewOn));
+
+  // ---------- print ----------
+
+  // CodeMirror only draws the lines in view, so printing the editor would cut
+  // a long pad off. Printing uses a sheet built from the whole document
+  // instead: the raw text while editing, the rendered Markdown in preview.
+  function fillPrintSheet() {
+    const head = document.createElement("p");
+    head.className = "print-head";
+    head.textContent = `${hostLabel()}/${slug}`;
+    let body: HTMLElement;
+    if (previewOn) {
+      body = document.createElement("article");
+      body.className = "md";
+      renderPreview(body, ytext.toString(), t("e.previewEmpty"));
+    } else {
+      body = document.createElement("pre");
+      body.className = "print-text";
+      body.textContent = ytext.toString();
+    }
+    printSheet.replaceChildren(head, body);
+  }
+
+  function clearPrintSheet() {
+    printSheet.replaceChildren();
+  }
+
+  window.addEventListener("beforeprint", fillPrintSheet);
+  window.addEventListener("afterprint", clearPrintSheet);
 
   // ---------- presence ----------
 
@@ -608,6 +639,8 @@ export function mountEditor(app: HTMLElement, slug: string, nav: EditorNav): () 
     document.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("online", onNet);
     window.removeEventListener("offline", onNet);
+    window.removeEventListener("beforeprint", fillPrintSheet);
+    window.removeEventListener("afterprint", clearPrintSheet);
     provider.destroy();
     view.destroy();
     void idb.destroy();

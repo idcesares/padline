@@ -403,3 +403,43 @@ test("share and menu controls remain reachable in short windows", async ({ page 
     await expect(more).toBeFocused();
   }
 });
+
+test("printing a long pad includes every line and leaves out the editor controls", async ({ page }) => {
+  const slug = newSlug();
+  await page.goto(`/${slug}`);
+  const pad = page.getByRole("textbox", { name: "Pad text" });
+  const lines = Array.from({ length: 300 }, (_, i) => `Line ${i + 1}`);
+  await pad.click();
+  await page.keyboard.insertText(`# Printed\n\n${lines.join("\n")}`);
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+
+  const sheet = page.locator(".print-sheet");
+  const print = async () => {
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  };
+  const endPrint = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await page.emulateMedia({ media: "screen" });
+  };
+
+  // Editing mode prints the raw text, every line, not only CodeMirror's viewport.
+  await print();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator("#bar")).toBeHidden();
+  await expect(page.locator("#panes")).toBeHidden();
+  await expect(sheet.locator(".print-head")).toHaveText(new RegExp(`/${slug}$`));
+  const raw = await sheet.locator(".print-text").textContent();
+  expect(raw?.startsWith("# Printed\n\nLine 1\n")).toBe(true);
+  expect(raw?.endsWith("Line 300")).toBe(true);
+  await endPrint();
+  await expect(sheet).toBeEmpty();
+
+  // Preview mode prints the rendered Markdown, also in full.
+  await page.getByRole("button", { name: "Preview" }).click();
+  await print();
+  await expect(sheet.locator(".md h1")).toHaveText("Printed");
+  await expect(sheet.locator(".md")).toContainText("Line 300");
+  await expect(sheet.locator(".print-text")).toHaveCount(0);
+  await endPrint();
+});

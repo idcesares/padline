@@ -52,6 +52,8 @@ Stays inside the ADR-0002 cap: counts and a fifth list filter, no cases, exports
 
 ## Known gaps
 
+- Printing (2026-12-21): the browser suite checks that the print sheet holds the whole pad and hides the controls; Chromium PDF output was checked by eye (300-line pad, 8 A4 pages, dark theme prints light). Firefox and Safari print were not checked.
+
 - The browser smoke suite uses the localhost admin bypass. Signing in through production Cloudflare Access is a separate manual check.
 - The preview shows single line breaks as breaks, unlike strict Markdown. Deliberate.
 - The mobile action bar uses one labeled Preview toggle where the mockup shows the Edit and Preview choices side by side.
