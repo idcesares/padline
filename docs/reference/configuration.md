@@ -26,7 +26,7 @@ Defined in `wrangler.jsonc`.
 | `PadRoom` | Durable Object (SQLite-backed) | One instance per slug, with WebSocket hibernation. |
 | `ASSETS` | Static assets | `not_found_handling: "none"`; `run_worker_first` excludes `/assets/*` and static root files (`/favicon.svg`, `/apple-touch-icon.png`, `/og.png`, `/site.webmanifest`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/humans.txt`). |
 | `DB` | D1 database `padline` | Pad index, reports and the action log ([ADR-0002](../adr/0002-lean-moderation.md)). Schema and partial indexes in `migrations/`. |
-| `ROOM_CONNECT_LIMIT` | Workers Rate Limit | 60 WebSocket upgrades / 60s per IP on `/parties/pad-room/*` (`429` with `Retry-After: 60`). Ephemeral edge counter; never stored. |
+| `ROOM_CONNECT_LIMIT` | Workers Rate Limit | 60 WebSocket upgrades and `?op=status` checks combined / 60s per IP on `/parties/pad-room/*` (`429` with `Retry-After: 60`). Ephemeral edge counter; never stored. |
 
 Worker types are generated from `wrangler.jsonc` into `worker-configuration.d.ts` via `npm run cf-typegen`.
 

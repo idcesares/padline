@@ -124,6 +124,25 @@ export const SECURITY_HEADERS = {
   "strict-transport-security": "max-age=31536000; includeSubDomains",
 } as const;
 
+/**
+ * Ephemeral per-IP rate limit on everything that reaches a room. The IP is
+ * never logged or persisted (ADR-0003). /api/report remains WAF-only (ADR-0002).
+ */
+async function roomRateLimited(request: Request, env: Env): Promise<Response | null> {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip || !env.ROOM_CONNECT_LIMIT) return null;
+  const { success } = await env.ROOM_CONNECT_LIMIT.limit({ key: ip });
+  if (success) return null;
+  return new Response("Too many requests", {
+    status: 429,
+    headers: {
+      "content-type": "text/plain;charset=utf-8",
+      "retry-after": "60",
+      "cache-control": "no-store",
+    },
+  });
+}
+
 function withSecurityHeaders(response: Response, hostname: string): Response {
   const res = new Response(response.body, response);
   res.headers.set("x-content-type-options", SECURITY_HEADERS["x-content-type-options"]);
@@ -172,25 +191,8 @@ export default {
           server.close(CLOSE.invalidSlug, "invalid-slug");
           return new Response(null, { status: 101, webSocket: client });
         }
-        // Ephemeral per-IP rate limit on WebSocket upgrades; IP is never logged
-        // or persisted (ADR-0003). /api/report remains WAF-only (ADR-0002).
-        const ip = request.headers.get("cf-connecting-ip");
-        if (ip && env.ROOM_CONNECT_LIMIT) {
-          const { success } = await env.ROOM_CONNECT_LIMIT.limit({ key: ip });
-          if (!success) {
-            return withSecurityHeaders(
-              new Response("Too many requests", {
-                status: 429,
-                headers: {
-                  "content-type": "text/plain;charset=utf-8",
-                  "retry-after": "60",
-                  "cache-control": "no-store",
-                },
-              }),
-              url.hostname,
-            );
-          }
-        }
+        const limited = await roomRateLimited(request, env);
+        if (limited) return withSecurityHeaders(limited, url.hostname);
         return env.PadRoom.getByName(slug).fetch(request);
       }
       if (request.method !== "GET" || url.searchParams.get("op") !== "status") {
@@ -202,6 +204,8 @@ export default {
       if (!isValidSlug(slug)) {
         return withSecurityHeaders(Response.json({ removed: null }), url.hostname);
       }
+      const limited = await roomRateLimited(request, env);
+      if (limited) return withSecurityHeaders(limited, url.hostname);
       return withSecurityHeaders(await env.PadRoom.getByName(slug).fetch(request), url.hostname);
     }
 

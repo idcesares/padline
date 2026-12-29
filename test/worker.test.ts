@@ -29,6 +29,9 @@ import type { PadRoom } from "../worker/pad-room";
 const roomUrl = (slug: string, query = "") =>
   `https://padline.test/parties/pad-room/${slug}${query}`;
 
+/** Past two full 60-request windows, so a minute boundary mid-loop cannot hide the 429. */
+const MAX_ATTEMPTS = 125;
+
 const uniqueSlug = () => `t-${crypto.randomUUID().slice(0, 8)}`;
 
 async function toBytes(data: unknown): Promise<Uint8Array | null> {
@@ -141,13 +144,33 @@ describe("room connections", () => {
     expect((await closed).code).toBe(CLOSE.tooLarge);
   });
 
+  it("rate-limits status checks per IP before they reach a room", async () => {
+    const headers = { "cf-connecting-ip": "203.0.113.77" };
+    const check = (slug: string) => SELF.fetch(roomUrl(slug, "?op=status"), { headers });
+    let limited: Response | null = null;
+    for (let i = 0; i < MAX_ATTEMPTS && !limited; i++) {
+      const response = await check(uniqueSlug());
+      if (response.status === 429) limited = response;
+      else expect(await response.json()).toEqual({ removed: null });
+    }
+    expect(limited?.status).toBe(429);
+    expect(limited?.headers.get("retry-after")).toBe("60");
+    // Upgrades draw on the same allowance.
+    const upgrade = await SELF.fetch(roomUrl(uniqueSlug()), {
+      headers: { ...headers, Upgrade: "websocket" },
+    });
+    expect(upgrade.status).toBe(429);
+    // An address that can never be a pad costs no room, so it is not counted.
+    expect((await check("admin")).status).toBe(200);
+  });
+
   it("rate-limits WebSocket upgrade floods per IP with 429", async () => {
     const slug = uniqueSlug();
     const ip = "203.0.113.42";
     const sockets: WebSocket[] = [];
     let got429 = false;
     try {
-      for (let i = 0; i < 65; i++) {
+      for (let i = 0; i < MAX_ATTEMPTS; i++) {
         const res = await SELF.fetch(roomUrl(slug), {
           headers: { Upgrade: "websocket", "cf-connecting-ip": ip },
         });

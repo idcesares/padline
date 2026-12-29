@@ -105,7 +105,6 @@ describe("public report", () => {
     expect(row).toBeNull();
   });
 
-  // The two size checks in readJson each get a body only that check can refuse.
   const post = (body: BodyInit, init: RequestInit = {}) =>
     SELF.fetch(`${ORIGIN}/api/report`, {
       method: "POST",
@@ -114,10 +113,63 @@ describe("public report", () => {
       ...init,
     });
 
-  it("refuses a declared oversize body before reading it", async () => {
-    // 3000 characters, about 6000 bytes: past the limit by content-length only.
+  it("refuses a body by its declared length alone", async () => {
+    // The body itself is small and valid, so only the declared length can refuse it.
     const slug = uniqueSlug();
-    const response = await post(JSON.stringify({ slug, category: "other", note: "é".repeat(3000) }));
+    const request = new Request(`${ORIGIN}/api/report`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": "5000" },
+      body: JSON.stringify({ slug, category: "other" }),
+    });
+    expect((await worker.fetch(request, env)).status).toBe(400);
+    expect(await env.DB.prepare("SELECT id FROM reports WHERE slug = ?").bind(slug).first()).toBeNull();
+  });
+
+  it("accepts a body of exactly 4 KiB and refuses one byte more", async () => {
+    const sized = (bytes: number) => {
+      const body = JSON.stringify({ slug: uniqueSlug(), category: "other", note: "" });
+      return new TextEncoder().encode(body.replace('""', `"${"a".repeat(bytes - body.length)}"`));
+    };
+    const chunked = (bytes: Uint8Array) =>
+      post(new Response(bytes).body!.pipeThrough(new TransformStream()), {
+        duplex: "half",
+      } as RequestInit);
+    expect((await chunked(sized(4096))).status).toBe(200);
+    expect((await chunked(sized(4097))).status).toBe(400);
+  });
+
+  it("stops reading an undeclared oversize body at the limit", async () => {
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1024;
+        controller.enqueue(new Uint8Array(1024).fill(97));
+        if (sent >= 1024 * 1024) controller.close();
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/report`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect((await worker.fetch(request, env)).status).toBe(400);
+    expect(sent).toBeLessThan(16 * 1024);
+  });
+
+  it("counts the limit in bytes when no length is declared", async () => {
+    // 3000 characters, about 6000 bytes, in a chunked body.
+    const slug = uniqueSlug();
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ slug, category: "other", note: "é".repeat(3000) }),
+    );
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    const response = await post(stream, { duplex: "half" } as RequestInit);
     expect(response.status).toBe(400);
     expect(await env.DB.prepare("SELECT id FROM reports WHERE slug = ?").bind(slug).first()).toBeNull();
   });

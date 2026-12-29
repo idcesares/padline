@@ -84,7 +84,7 @@ A fork that deploys unchanged still says it is `padline.page`. Change:
 
 ## Protect it at the edge
 
-Rate limiting is a Cloudflare rule, not application code ([ADR-0003](adr/0003-pad-lifecycle-and-limits.md)). In the Cloudflare dashboard, add a rate limiting rule on your zone for the WebSocket path (`/parties/*`), for `/api/report` and for page loads, sized for your traffic. The room already caps document size, connections per pad and message size.
+The Worker limits each IP to 60 room connections and status checks a minute through the `ROOM_CONNECT_LIMIT` binding. It does not limit `/api/report`, because that path never reads an IP address ([ADR-0003](adr/0003-pad-lifecycle-and-limits.md)). In the Cloudflare dashboard, add a rate limiting rule on your zone for `/api/report`, and for page loads if your plan allows more than one, sized for your traffic. The room already caps document size, connections per pad and message size.
 
 ## Verify a deployment
 
