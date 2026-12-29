@@ -41,16 +41,16 @@
     "db:migrate:local": "wrangler d1 migrations apply padline --local"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.11.1",
-    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
+    "@codemirror/view": "^6.44.5",
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@lezer/highlight": "^1.2.5",
-    "lib0": "^0.2.117",
+    "lib0": "^0.2.121",
     "qrcode-generator": "^2.0.4",
     "y-codemirror.next": "^0.3.6",
     "y-indexeddb": "^9.0.12",
@@ -58,21 +58,20 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.70.0",
-    "@cloudflare/vitest-plugin": "^1.8.4",
-    "@cloudflare/workers-types": "^5.20261117.1",
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^24.19.2",
+    "@cloudflare/vite-plugin": "^1.72.4",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
     "happy-dom": "^21.0.4",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.0",
-    "wrangler": "^4.164.0"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
   "allowScripts": {
     "sharp@0.35.5": true,
     "esbuild@0.28.2": true,
-    "workerd@1.20261116.1": true,
-    "workerd@1.20261117.1": true
+    "workerd@1.20261217.1": true
   }
 }
