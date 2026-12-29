@@ -1,7 +1,7 @@
 # Backlog
 
 What is known to be unfinished or unchecked. Remove an item when it is done.
-padline.page has been live since 2026-11-01; deploys are manual (`npm run deploy`).
+padline.page has been live since 2026-11-01; `main` deploys itself after CI passes ([ADR-0010](adr/0010-deploy-from-main-after-ci.md)).
 
 ## Manual checks still pending
 
