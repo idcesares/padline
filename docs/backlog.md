@@ -1,7 +1,7 @@
 # Backlog
 
 What is known to be unfinished or unchecked. Remove an item when it is done.
-padline.page has been live since 2026-11-01; deploys are manual (`npm run deploy`).
+padline.page has been live since 2026-11-01; `main` deploys itself after CI passes ([ADR-0010](adr/0010-deploy-from-main-after-ci.md)).
 
 ## Manual checks still pending
 
@@ -63,6 +63,6 @@ Stays inside the ADR-0002 cap: counts and a fifth list filter, no cases, exports
 
 Each needs an explicit go-ahead from the operator.
 
-- [done 2026-11-01] Cloudflare Access app `padline-admin` covers `/admin` and `/api/admin/*`; `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` set in `wrangler.jsonc` and deployed 2026-11-01. Policy allows `dcesares.dev@gmail.com` and `dcesares.zarac@gmail.com`.
+- [done 2026-11-01] Cloudflare Access app `padline-admin` covers `/admin` and `/api/admin/*`; `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` set in `wrangler.jsonc` and deployed 2026-11-01. The allowed accounts are listed only in the Access policy.
 - [done 2026-11-01] Old Worker secrets removed (`ADMIN_SECRET`, `TURNSTILE_*`); `wrangler secret list` is empty.
 - [done 2026-11-01] Edge rate-limit on /api/report (2 req / 10s per IP, Block 10s; free-plan max window). Replaced Leaked credential check to free the 1/1 slot.

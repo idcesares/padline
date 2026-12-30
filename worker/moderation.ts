@@ -23,16 +23,42 @@ const MAX_BODY_BYTES = 4 * 1024;
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
+/**
+ * The body, or null once it passes MAX_BODY_BYTES or the client goes away. Past
+ * the limit the rest is cancelled, not buffered, because the caller may be
+ * unauthenticated.
+ */
+async function readBounded(request: Request): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const body = new Uint8Array(MAX_BODY_BYTES);
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return body.subarray(0, size);
+      if (size + value.byteLength > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      body.set(value, size);
+      size += value.byteLength;
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   const type = request.headers.get("content-type") ?? "";
   if (!type.includes("application/json")) return null;
   // Refuse a declared oversize body before reading any of it; the check below covers chunked bodies.
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return null;
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return null;
+  const bytes = await readBounded(request);
+  if (!bytes) return null;
   try {
-    const value = JSON.parse(text);
+    const value = JSON.parse(new TextDecoder().decode(bytes));
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;
   } catch {
     return null;
@@ -41,26 +67,10 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
 
 /**
  * Consumes a body the handler did not read, so an unread one cannot break the
- * next request on a kept-alive connection. Bounded: past the limit the rest is
- * cancelled, not buffered, because the caller may be unauthenticated.
+ * next request on a kept-alive connection.
  */
 async function discardBody(request: Request): Promise<void> {
-  if (request.bodyUsed || !request.body) return;
-  const reader = request.body.getReader();
-  try {
-    let seen = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      seen += value.byteLength;
-      if (seen > MAX_BODY_BYTES) {
-        await reader.cancel();
-        return;
-      }
-    }
-  } catch {
-    // The client went away; nothing left to drain.
-  }
+  if (!request.bodyUsed) await readBounded(request);
 }
 
 const cleanText = (value: unknown, max: number): string | null => {

@@ -68,13 +68,15 @@ What a visitor may learn about a pad that was removed.
 
 `at` is a Unix time in milliseconds; `category` may be `null`. The operator's reason is never returned. A pad that exists and is not blocked looks the same as one that does not exist.
 
+Checks share the per-IP limit on WebSocket upgrades: past 60/min combined the answer is `429` (`Retry-After: 60`) before touching a room.
+
 Any other `op`, or any method other than `GET`, returns `404` `{"error":"unknown-op"}` from the Worker before instantiating a room.
 
 ### WebSocket `/parties/pad-room/<slug>`
 
 Speaks the Yjs sync and awareness binary protocol (`y-protocols`), plus `__YPS:`-prefixed custom string messages and a `"ping"` / `"pong"` hibernation auto-response. The shared text is the Y.Text named `text`.
 
-Invalid or reserved slugs are closed with `4400` directly by the Worker before touching a room. Upgrade bursts past 60/min per IP are answered with `429` (`Retry-After: 60`) before touching a room. Valid slugs are accepted by the room only if the pad is not blocked and the room has fewer than 50 connections.
+Invalid or reserved slugs are closed with `4400` directly by the Worker before touching a room. Bursts past 60/min per IP, counting upgrades and status checks together, are answered with `429` (`Retry-After: 60`) before touching a room. Valid slugs are accepted by the room only if the pad is not blocked and the room has fewer than 50 connections.
 
 For browser-to-room sync step 2 and update messages over 256 KiB, each binary part starts with three bytes giving the type (`4`), zero-based part number, and part count. The remaining bytes carry the original framed message in order. All parts except the last fill 256 KiB including the header. The assembled message fits within 1 MiB plus five framing bytes. A new connection always starts a fresh handshake.
 

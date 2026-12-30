@@ -43,7 +43,8 @@ product. They also protect the Cloudflare free tier.
 - Rate limiting is enforced at Cloudflare's edge: a zone WAF rule protects
   `/api/report` (so application code on the report path never reads an IP
   address, ADR-0002), and a Workers `ratelimits` binding caps WebSocket
-  upgrades to `/parties/pad-room/*` per IP ephemerally without storing IPs.
+  upgrades and `?op=status` checks on `/parties/pad-room/*` per IP ephemerally
+  without storing IPs.
 - No images or file uploads.
 - Download as `.md` or `.txt`.
 

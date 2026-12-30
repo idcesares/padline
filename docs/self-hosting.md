@@ -52,6 +52,15 @@ npm run deploy         # build, then deploy the Worker, assets and Durable Objec
 
 `npm run deploy` applies the Durable Object migrations automatically. Your instance is live at `https://padline.<your-subdomain>.workers.dev`.
 
+### Automatic deploys (padline.page)
+
+`padline.page` deploys itself: when the `Verify` workflow passes on the tip of `main`, its `deploy` job builds and publishes it ([`.github/workflows/verify.yml`](../.github/workflows/verify.yml), [ADR-0010](adr/0010-deploy-from-main-after-ci.md)). Deploys never overlap, and the job then checks that `https://padline.page/api/health` answers. In the repository settings, create an environment named `production`, limit its deployment branches to `main`, and add two environment secrets (not repository secrets, which any branch's workflow can read):
+
+- `CLOUDFLARE_API_TOKEN`: an API token from the **Edit Cloudflare Workers** template, scoped to the Padline account and the `padline.page` and `dcesares.dev` zones.
+- `CLOUDFLARE_ACCOUNT_ID`: the account's ID.
+
+The job never applies D1 migrations. A change that adds one in `migrations/` needs `npx wrangler d1 migrations apply padline --remote` before its pull request is merged. The job only runs in `idcesares/padline`, so a fork's `main` never tries to deploy.
+
 Before your first deploy from a fork, edit the `routes` block in [`wrangler.jsonc`](../wrangler.jsonc): it lists `padline.page` and its aliases. Replace them with your own domain, or remove the block to use `workers.dev`. Leave the asset settings alone; they are deliberate ([ADR-0004](adr/0004-cloudflare-native-delivery-and-tests.md)).
 
 ## Moderation setup
@@ -84,7 +93,7 @@ A fork that deploys unchanged still says it is `padline.page`. Change:
 
 ## Protect it at the edge
 
-Rate limiting is a Cloudflare rule, not application code ([ADR-0003](adr/0003-pad-lifecycle-and-limits.md)). In the Cloudflare dashboard, add a rate limiting rule on your zone for the WebSocket path (`/parties/*`), for `/api/report` and for page loads, sized for your traffic. The room already caps document size, connections per pad and message size.
+The Worker limits each IP to 60 room connections and status checks a minute through the `ROOM_CONNECT_LIMIT` binding. It does not limit `/api/report`, because that path never reads an IP address ([ADR-0003](adr/0003-pad-lifecycle-and-limits.md)). In the Cloudflare dashboard, add a rate limiting rule on your zone for `/api/report`, and for page loads if your plan allows more than one, sized for your traffic. The room already caps document size, connections per pad and message size.
 
 ## Verify a deployment
 
@@ -97,7 +106,7 @@ Then open `https://your-domain/test-pad` in two browsers, type in one, and confi
 
 ## Upgrade
 
-Pull, then `npm install`, `npm test`, `npm run build`, `npm run deploy`. Read any new ADRs first; Durable Object migrations in `wrangler.jsonc` are append-only, so never edit or reorder an applied entry.
+Pull, then `npm install`, `npm test`, `npm run build`, `npm run deploy`. On `padline.page`, merging to `main` does the last three for you. Read any new ADRs first; Durable Object migrations in `wrangler.jsonc` are append-only, so never edit or reorder an applied entry.
 
 ## Troubleshooting
 

@@ -63,7 +63,7 @@
     "ACCESS_TEAM_DOMAIN": "idcesares.cloudflareaccess.com",
     "ACCESS_AUD": "4e315e1bafe3dddffed8f37d28c657b7766d4b74942c2c2973fe1479c23c1b7a"
   },
-  // Edge-local rate limit on WebSocket upgrades to /parties/pad-room/* (free
+  // Edge-local rate limit on upgrades and status checks, /parties/pad-room/* (free
   // plan; protects against DO-spawning floods without touching /api/report's
   // no-IP invariant in ADR-0002).
   "ratelimits": [

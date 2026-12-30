@@ -12,7 +12,7 @@ Codex, Cursor, Copilot, and any other tool that reads [agents.md](https://agents
   product (0001), moderation (0002), lifecycle and limits (0003), delivery and
   tests (0004), interface languages (0005), saved revisions (0006), sync
   transfers (0007), overlapping room actions (0008), first-party fonts and the
-  editor chunk (0009).
+  editor chunk (0009), deploy from main (0010).
 - [`docs/design/mockup.html`](docs/design/mockup.html): the approved design spec.
   Open it in a browser. Match it; do not redesign.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): setup and PR conventions.
