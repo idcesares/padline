@@ -54,7 +54,11 @@ npm run deploy         # build, then deploy the Worker, assets and Durable Objec
 
 ### Automatic deploys (padline.page)
 
-`padline.page` deploys itself: when the `Verify` workflow passes on the tip of `main`, its `deploy` job builds and publishes it ([`.github/workflows/verify.yml`](../.github/workflows/verify.yml), [ADR-0010](adr/0010-deploy-from-main-after-ci.md)). Deploys never overlap, and the job then checks that `https://padline.page/api/health` answers. In the repository settings, create an environment named `production`, limit its deployment branches to `main`, and add two environment secrets (not repository secrets, which any branch's workflow can read):
+`padline.page` deploys itself: when the `Verify` workflow passes on the tip of `main`, its `deploy` job builds and publishes it ([`.github/workflows/verify.yml`](../.github/workflows/verify.yml), [ADR-0010](adr/0010-deploy-from-main-after-ci.md)). Deploys never overlap. The job then confirms with Cloudflare that the version it deployed is the active one, and checks that `https://padline.page/api/health` answers.
+
+A green run with the warning **Production not checked from CI** means the version is active, but Cloudflare's Bot Fight Mode challenged GitHub's runner, so the job could not see the site answer. Open `https://padline.page/api/health` in a browser to finish the check. Any other failure of that check turns the run red.
+
+To set it up, in the repository settings, create an environment named `production`, limit its deployment branches to `main`, and add two environment secrets (not repository secrets, which any branch's workflow can read):
 
 - `CLOUDFLARE_API_TOKEN`: an API token from the **Edit Cloudflare Workers** template, scoped to the Padline account and the `padline.page` and `dcesares.dev` zones.
 - `CLOUDFLARE_ACCOUNT_ID`: the account's ID.
